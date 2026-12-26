@@ -195,6 +195,21 @@ h2 { margin-top: 28px; }
     grid-column: 1/-1;
   }
 }
+
+
+/* POS: mesas y catálogo */
+#mesasPOS, #catalogoPOS { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:12px; margin:16px 0; }
+.mesa-pos { background:#fff; border:2px solid var(--azul); border-radius:12px; min-height:145px; padding:15px; text-align:left; color:var(--azul); display:flex; flex-direction:column; justify-content:space-between; }
+.mesa-pos strong { font-size:18px; }
+.mesa-pos small { font-size:13px; }
+.mesa-pos.libre { background:#fff; }
+.mesa-pos.ocupada { background:#e5e8f4; }
+.categoria-pos { margin-top:18px; }
+.producto-pos { background:#fff; border:1px solid #c7cbdc; border-radius:10px; padding:14px; color:var(--azul); text-align:left; min-height:90px; }
+.producto-pos strong { display:block; margin-bottom:8px; }
+.estado-pos { font-size:12px; font-weight:bold; }
+@media (max-width:520px) { #mesasPOS { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
 </style>
 </head>
 
@@ -244,12 +259,33 @@ h2 { margin-top: 28px; }
   <button onclick="cerrarSesion()">Cerrar sesión</button>
 
   <div>
+    <button onclick="mostrarPanel('panel-pos')">POS</button>
     <button onclick="mostrarPanel('panel-materias')">Materias primas</button>
     <button onclick="mostrarPanel('panel-recetas')">Recetas</button>
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
     <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
     <button onclick="mostrarPanel('panel-impresion')">Impresoras</button>
   </div>
+
+
+  <!-- PUNTO DE VENTA: ETAPA INICIAL -->
+  <section id="panel-pos" class="hidden">
+    <h2>Punto de venta</h2>
+    <p class="muted">Selecciona una mesa para comenzar. El catálogo se carga desde las recetas activas registradas.</p>
+    <div id="mensajePOS" class="resultado"></div>
+    <h3>Mesas y pedidos</h3>
+    <div id="mesasPOS"></div>
+    <div id="zonaCatalogoPOS" class="hidden">
+      <div class="card">
+        <h3 id="tituloMesaPOS">Mesa</h3>
+        <p id="detalleMesaPOS" class="muted"></p>
+        <button class="secundario" onclick="volverMesasPOS()">Volver a mesas</button>
+      </div>
+      <h3>Catálogo por categorías</h3>
+      <div id="catalogoPOS">Cargando catálogo...</div>
+      <p class="muted">Esta primera etapa permite revisar las mesas y el catálogo. Todavía no registra pedidos, pagos ni movimientos de inventario.</p>
+    </div>
+  </section>
 
   <!-- IMPRESIÓN TÉRMICA -->
   <section id="panel-impresion" class="hidden">
@@ -648,7 +684,7 @@ function nombreCategoria(categoria) {
   const categorias = {
     hamburger: 'Hamburguesas',
     sandwich: 'Sándwiches',
-    beverage: 'Bebidas',
+    beverage: 'Bebestibles',
     promotion: 'Promociones',
     other: 'Otros'
   };
@@ -661,36 +697,94 @@ function nombreCategoria(categoria) {
 // ======================================
 
 function mostrarPanel(id) {
-  document.getElementById('panel-materias').classList.toggle(
-    'hidden',
-    id !== 'panel-materias'
-  );
+  ['panel-pos','panel-materias','panel-recetas','panel-compras','panel-inventario','panel-impresion'].forEach(panelId => {
+    const panel = document.getElementById(panelId);
+    if (panel) panel.classList.toggle('hidden', id !== panelId);
+  });
 
-  document.getElementById('panel-recetas').classList.toggle(
-    'hidden',
-    id !== 'panel-recetas'
-  );
-  document.getElementById('panel-compras').classList.toggle(
-    'hidden', id !== 'panel-compras'
-  );
-  document.getElementById('panel-inventario').classList.toggle(
-    'hidden', id !== 'panel-inventario'
-  );
-  document.getElementById('panel-impresion').classList.toggle(
-    'hidden', id !== 'panel-impresion'
-  );
-
+  if (id === 'panel-pos') cargarPOSInicial();
   if (id === 'panel-materias') cargarMaterias();
-
-  if (id === 'panel-recetas') {
-    cargarPanelRecetas();
-  }
+  if (id === 'panel-recetas') cargarPanelRecetas();
   if (id === 'panel-compras') cargarPanelCompras();
   if (id === 'panel-inventario') cargarPanelInventario();
 }
 
 function agregarIngredienteSiVacio() {
   if (!ingredientesSeleccionados.length) agregarIngrediente();
+}
+
+
+// ======================================
+// POS - MESAS Y CATÁLOGO INICIAL
+// ======================================
+const mesasPOS = ['Switch 1','PS4','PS5','Switch 2','Xbox One','Retros','Wii U','UBER EATS'];
+let mesaSeleccionadaPOS = null;
+let recetasCatalogoPOS = [];
+
+async function cargarPOSInicial() {
+  const cont = document.getElementById('mesasPOS');
+  if (!cont) return;
+  cont.innerHTML = mesasPOS.map(nombre => `
+    <button class="mesa-pos libre" onclick="seleccionarMesaPOS('${nombre.replace(/'/g, "\\'")}')">
+      <strong>${escapar(nombre)}</strong>
+      <span class="estado-pos">LIBRE</span>
+      <small>${nombre === 'UBER EATS' ? 'Pedidos de plataforma' : 'Mesa disponible'}</small>
+    </button>`).join('');
+  document.getElementById('zonaCatalogoPOS').classList.add('hidden');
+}
+
+function seleccionarMesaPOS(nombre) {
+  let personas = 1;
+  if (nombre !== 'UBER EATS') {
+    const respuesta = prompt('¿Cuántas personas ocuparán la mesa ' + nombre + '?');
+    if (respuesta === null) return;
+    personas = Number(respuesta);
+    if (!Number.isInteger(personas) || personas < 1) {
+      alert('Ingresa una cantidad válida de personas.');
+      return;
+    }
+  }
+  mesaSeleccionadaPOS = { nombre, personas };
+  document.getElementById('tituloMesaPOS').textContent = nombre;
+  document.getElementById('detalleMesaPOS').textContent = nombre === 'UBER EATS'
+    ? 'Canal de ingreso de pedidos Uber Eats.'
+    : 'Personas: ' + personas;
+  document.getElementById('zonaCatalogoPOS').classList.remove('hidden');
+  cargarCatalogoPOS();
+}
+
+function volverMesasPOS() {
+  mesaSeleccionadaPOS = null;
+  document.getElementById('zonaCatalogoPOS').classList.add('hidden');
+}
+
+async function cargarCatalogoPOS() {
+  const cont = document.getElementById('catalogoPOS');
+  cont.textContent = 'Cargando recetas activas...';
+  const { data, error } = await cliente
+    .from('recipes')
+    .select('id,name,category,sale_price,active')
+    .eq('active', true)
+    .order('name');
+  if (error) {
+    cont.textContent = 'No se pudo cargar el catálogo: ' + error.message;
+    console.error('Error catálogo POS:', error);
+    return;
+  }
+  recetasCatalogoPOS = data || [];
+  const categoriasPermitidas = [
+    { key: 'hamburger', label: 'Hamburguesas' },
+    { key: 'sandwich', label: 'Sándwiches' },
+    { key: 'beverage', label: 'Bebestibles' },
+    { key: 'promotion', label: 'Promociones' },
+    { key: 'other', label: 'Otros' }
+  ];
+  cont.innerHTML = categoriasPermitidas.map(cat => {
+    const productos = recetasCatalogoPOS.filter(r => r.category === cat.key);
+    if (!productos.length) return '';
+    return `<section class="categoria-pos"><h3>${cat.label}</h3><div id="catalogoPOS-${cat.key}">` +
+      `<div class="grid">${productos.map(r => `<div class="producto-pos"><strong>${escapar(r.name)}</strong><span>${formatoMoneda(r.sale_price)}</span></div>`).join('')}</div></div></section>`;
+  }).join('') || '<p>No hay recetas activas con categorías disponibles para el POS.</p>';
 }
 
 // ======================================
