@@ -313,7 +313,8 @@ h2 { margin-top: 28px; }
     <h2>Administración de recetas</h2>
 
     <div class="card">
-      <h3>Nueva receta</h3>
+      <h3 id="tituloReceta">Nueva receta</h3>
+      <input type="hidden" id="recetaId">
 
       <label>Nombre</label>
       <input id="nombre" placeholder="Nombre de la receta">
@@ -394,10 +395,15 @@ h2 { margin-top: 28px; }
       <label>Observaciones</label>
       <textarea id="observaciones"></textarea>
 
-      <button onclick="guardarReceta()">Guardar receta e ingredientes</button>
+      <button id="botonGuardarReceta" onclick="guardarReceta()">Guardar receta e ingredientes</button>
+      <button id="botonCancelarEdicion" class="secundario hidden" onclick="limpiarFormularioReceta()">Cancelar edición</button>
 
       <p id="resultado" class="resultado"></p>
     </div>
+
+    <h3>Recetas registradas</h3>
+    <input id="buscarRecetaAdmin" placeholder="Buscar receta..." oninput="filtrarRecetasAdmin()">
+    <div id="listaRecetasAdmin">Cargando recetas...</div>
   </section>
 </section>
 
@@ -468,8 +474,7 @@ function mostrarPanel(id) {
   if (id === 'panel-materias') cargarMaterias();
 
   if (id === 'panel-recetas') {
-    cargarMateriasParaRecetas();
-    agregarIngredienteSiVacio();
+    cargarPanelRecetas();
   }
 }
 
@@ -890,6 +895,154 @@ async function verHistorial(id) {
 }
 
 // ======================================
+// ADMINISTRACIÓN Y EDICIÓN DE RECETAS
+// ======================================
+
+let recetasAdmin = [];
+
+async function cargarPanelRecetas() {
+  await cargarMateriasParaRecetas();
+  if (!ingredientesSeleccionados.length) agregarIngrediente();
+  await cargarRecetasAdmin();
+}
+
+async function cargarRecetasAdmin() {
+  const cont = document.getElementById('listaRecetasAdmin');
+  cont.textContent = 'Cargando recetas...';
+
+  const { data, error } = await cliente
+    .from('recipes')
+    .select('id,name,category,yield_quantity,yield_unit,sale_price,active')
+    .order('name');
+
+  if (error) {
+    cont.textContent = 'No se pudieron cargar las recetas: ' + error.message;
+    console.error(error);
+    return;
+  }
+
+  recetasAdmin = data || [];
+  filtrarRecetasAdmin();
+}
+
+function filtrarRecetasAdmin() {
+  const cont = document.getElementById('listaRecetasAdmin');
+  const q = (document.getElementById('buscarRecetaAdmin').value || '').toLowerCase();
+  const lista = recetasAdmin.filter(r =>
+    (r.name || '').toLowerCase().includes(q) ||
+    nombreCategoria(r.category).toLowerCase().includes(q)
+  );
+
+  cont.innerHTML = lista.length ? lista.map(r => `
+    <div class="card">
+      <strong>${escapar(r.name)}</strong>
+      <p class="muted">${escapar(nombreCategoria(r.category))} · ${escapar(r.yield_quantity)} ${escapar(r.yield_unit || '')}</p>
+      <p>Precio de venta: <b>${formatoMoneda(r.sale_price)}</b></p>
+      <p class="muted">Estado: ${r.active ? 'Activa' : 'Inactiva'}</p>
+      <button onclick="editarReceta('${r.id}')">Editar</button>
+      ${r.active
+        ? `<button class="secundario" onclick="cambiarEstadoReceta('${r.id}',false)">Desactivar</button>`
+        : `<button class="secundario" onclick="cambiarEstadoReceta('${r.id}',true)">Activar</button>`}
+    </div>
+  `).join('') : '<p>No hay recetas que coincidan con la búsqueda.</p>';
+}
+
+async function editarReceta(id) {
+  const out = document.getElementById('resultado');
+  out.textContent = 'Cargando receta...';
+
+  const { data: receta, error } = await cliente
+    .from('recipes')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (error || !receta) {
+    out.textContent = 'No se pudo abrir la receta: ' + (error?.message || 'Registro no encontrado.');
+    console.error(error);
+    return;
+  }
+
+  const { data: filas, error: ie } = await cliente
+    .from('recipe_items')
+    .select('id,item_id,quantity,unit')
+    .eq('recipe_id', id);
+
+  if (ie) {
+    out.textContent = 'No se pudieron cargar los ingredientes: ' + ie.message;
+    console.error(ie);
+    return;
+  }
+
+  await cargarMateriasParaRecetas();
+
+  document.getElementById('recetaId').value = receta.id;
+  document.getElementById('nombre').value = receta.name || '';
+  document.getElementById('categoria').value = receta.category || 'other';
+  document.getElementById('rendimiento').value = receta.yield_quantity ?? 1;
+  document.getElementById('unidad').value = receta.yield_unit || 'porción';
+  document.getElementById('precioVenta').value = receta.sale_price ?? 0;
+  document.getElementById('preparacion').value = receta.preparation || '';
+  document.getElementById('conservacion').value = receta.storage_instructions || '';
+  document.getElementById('porcionado').value = receta.portion_notes || '';
+  document.getElementById('observaciones').value = receta.notes || '';
+
+  ingredientesSeleccionados = (filas || []).map(x => ({
+    id: x.item_id,
+    cantidad: Number(x.quantity) || 0,
+    filaId: x.id
+  }));
+
+  if (!ingredientesSeleccionados.length) agregarIngrediente();
+  else dibujarIngredientes();
+
+  document.getElementById('tituloReceta').textContent = 'Editar receta';
+  document.getElementById('botonGuardarReceta').textContent = 'Guardar cambios';
+  document.getElementById('botonCancelarEdicion').classList.remove('hidden');
+  out.textContent = 'Editando: ' + receta.name;
+  calcularCostoReceta();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function cambiarEstadoReceta(id, activar) {
+  const receta = recetasAdmin.find(r => r.id === id);
+  if (!receta) return;
+  const accion = activar ? 'activar' : 'desactivar';
+  if (!confirm(`¿Confirmas ${accion} la receta "${receta.name}"?`)) return;
+
+  const { error } = await cliente
+    .from('recipes')
+    .update({ active: activar })
+    .eq('id', id);
+
+  if (error) {
+    alert('No se pudo cambiar el estado: ' + error.message);
+    console.error(error);
+    return;
+  }
+
+  await cargarRecetasAdmin();
+  await mostrarRecetas();
+}
+
+function limpiarFormularioReceta() {
+  ['recetaId','nombre','preparacion','conservacion','porcionado','observaciones'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('categoria').value = 'hamburger';
+  document.getElementById('rendimiento').value = '1';
+  document.getElementById('unidad').value = 'porción';
+  document.getElementById('precioVenta').value = '0';
+  ingredientesSeleccionados = [];
+  agregarIngrediente();
+  document.getElementById('tituloReceta').textContent = 'Nueva receta';
+  document.getElementById('botonGuardarReceta').textContent = 'Guardar receta e ingredientes';
+  document.getElementById('botonCancelarEdicion').classList.add('hidden');
+  document.getElementById('resultado').textContent = '';
+  calcularCostoReceta();
+}
+
+// ======================================
 // INGREDIENTES Y COSTEO DE RECETAS
 // ======================================
 
@@ -1063,133 +1216,150 @@ async function guardarReceta() {
   const out = document.getElementById('resultado');
   out.textContent = 'Guardando receta...';
 
+  const id = document.getElementById('recetaId').value;
   const nombre = document.getElementById('nombre').value.trim();
   const rend = Number(document.getElementById('rendimiento').value);
-  const precio = Number(document.getElementById('precioVenta').value) || 0;
+  const precio = Number(document.getElementById('precioVenta').value);
 
-  const validos = ingredientesSeleccionados.filter(
-    x => x.id && x.cantidad > 0
-  );
-
-  if (!nombre || !(rend > 0)) {
-    out.textContent =
-      'Completa el nombre y un rendimiento válido.';
+  if (!nombre || !(rend > 0) || !Number.isFinite(precio) || precio < 0) {
+    out.textContent = 'Completa el nombre, un rendimiento válido y un precio de venta igual o superior a cero.';
     return;
   }
 
-  if (ingredientesSeleccionados.some(
-    x => x.id && !(x.cantidad > 0)
-  )) {
-    out.textContent =
-      'Revisa las cantidades de los ingredientes.';
+  if (ingredientesSeleccionados.some(x => x.id && !(Number(x.cantidad) > 0))) {
+    out.textContent = 'Revisa las cantidades de los ingredientes.';
     return;
   }
+
+  // Unifica ingredientes repetidos para evitar duplicados en la receta.
+  const agrupados = new Map();
+  ingredientesSeleccionados.filter(x => x.id && Number(x.cantidad) > 0).forEach(x => {
+    agrupados.set(x.id, (agrupados.get(x.id) || 0) + Number(x.cantidad));
+  });
+  const validos = [...agrupados.entries()].map(([item_id, quantity]) => ({ item_id, quantity }));
 
   if (!validos.length) {
-    out.textContent =
-      'Agrega al menos un ingrediente con cantidad válida.';
+    out.textContent = 'Agrega al menos un ingrediente con cantidad válida.';
     return;
   }
 
-  const { data: receta, error } = await cliente
-    .from('recipes')
-    .insert({
-      name: nombre,
-      category: document.getElementById('categoria').value,
-      yield_quantity: rend,
-      yield_unit:
-        document.getElementById('unidad').value.trim() || 'porción',
-      sale_price: precio,
-      preparation: document.getElementById('preparacion').value,
-      storage_instructions:
-        document.getElementById('conservacion').value,
-      portion_notes:
-        document.getElementById('porcionado').value,
-      notes:
-        document.getElementById('observaciones').value
-    })
-    .select()
-    .single();
+  const payload = {
+    name: nombre,
+    category: document.getElementById('categoria').value,
+    yield_quantity: rend,
+    yield_unit: document.getElementById('unidad').value.trim() || 'porción',
+    sale_price: precio,
+    preparation: document.getElementById('preparacion').value,
+    storage_instructions: document.getElementById('conservacion').value,
+    portion_notes: document.getElementById('porcionado').value,
+    notes: document.getElementById('observaciones').value
+  };
 
-  if (error) {
-    out.textContent =
-      'Error al guardar receta: ' + error.message +
-      ' | Código: ' + (error.code || '');
+  let recetaId = id;
+  let recetaActiva = true;
 
-    console.error(error);
-    return;
-  }
+  if (id) {
+    const { data: actual, error: actualError } = await cliente
+      .from('recipes').select('active').eq('id', id).single();
+    if (actualError) {
+      out.textContent = 'No se pudo verificar la receta: ' + actualError.message;
+      return;
+    }
+    recetaActiva = actual.active;
 
-  const filas = validos.map(x => {
-    const m = materiasActuales.find(z => z.id === x.id);
+    const { error } = await cliente.from('recipes').update(payload).eq('id', id);
+    if (error) {
+      out.textContent = 'Error al actualizar receta: ' + error.message;
+      console.error(error);
+      return;
+    }
 
-    return {
-      recipe_id: receta.id,
-      item_id: x.id,
-      quantity: x.cantidad,
-      unit: m.base_unit || m.unit
-    };
-  });
+    const { data: anteriores, error: oldError } = await cliente
+      .from('recipe_items').select('id,item_id').eq('recipe_id', id);
+    if (oldError) {
+      out.textContent = 'La receta se actualizó, pero no se pudieron leer sus ingredientes anteriores: ' + oldError.message;
+      return;
+    }
 
-  const { error: ie } = await cliente
-    .from('recipe_items')
-    .insert(filas);
+    const pendientes = [...(anteriores || [])];
+    const nuevos = [];
+    for (const ing of validos) {
+      const pos = pendientes.findIndex(x => x.item_id === ing.item_id);
+      const materia = materiasActuales.find(x => x.id === ing.item_id);
+      const fila = { recipe_id: id, item_id: ing.item_id, quantity: ing.quantity, unit: materia?.base_unit || materia?.unit || '' };
+      if (pos >= 0) {
+        const anterior = pendientes.splice(pos, 1)[0];
+        const { error: upError } = await cliente.from('recipe_items').update({ quantity: fila.quantity, unit: fila.unit }).eq('id', anterior.id);
+        if (upError) {
+          out.textContent = 'La receta se actualizó, pero falló la actualización de un ingrediente: ' + upError.message;
+          console.error(upError);
+          return;
+        }
+      } else {
+        nuevos.push(fila);
+      }
+    }
 
-  if (ie) {
-    out.textContent =
-      'La receta se guardó, pero falló el registro de ingredientes: ' +
-      ie.message +
-      '. No vuelvas a guardar la receta; avísame para corregirlo.';
+    if (pendientes.length) {
+      const { error: delError } = await cliente.from('recipe_items').delete().in('id', pendientes.map(x => x.id));
+      if (delError) {
+        out.textContent = 'La receta se actualizó, pero no se pudieron quitar algunos ingredientes: ' + delError.message;
+        console.error(delError);
+        return;
+      }
+    }
 
-    console.error(ie);
-    return;
-  }
+    if (nuevos.length) {
+      const { error: insError } = await cliente.from('recipe_items').insert(nuevos);
+      if (insError) {
+        out.textContent = 'La receta se actualizó, pero no se pudieron agregar todos los ingredientes nuevos: ' + insError.message;
+        console.error(insError);
+        return;
+      }
+    }
+  } else {
+    const { data: receta, error } = await cliente.from('recipes').insert(payload).select().single();
+    if (error) {
+      out.textContent = 'Error al guardar receta: ' + error.message + ' | Código: ' + (error.code || '');
+      console.error(error);
+      return;
+    }
+    recetaId = receta.id;
 
-  const total = costoIngredientes();
-  const unitario = total / rend;
-  const food = precio > 0
-    ? unitario / precio * 100
-    : null;
-
-  const { error: he } = await cliente
-    .from('recipe_cost_history')
-    .insert({
-      recipe_id: receta.id,
-      calculated_cost: total,
-      sale_price: precio,
-      food_cost_percent: food,
-      calculation_note:
-        'Costo calculado al guardar la receta con los costos vigentes de materias primas.'
+    const filas = validos.map(x => {
+      const m = materiasActuales.find(z => z.id === x.item_id);
+      return { recipe_id: recetaId, item_id: x.item_id, quantity: x.quantity, unit: m?.base_unit || m?.unit || '' };
     });
-
-  if (he) {
-    console.warn('No se pudo guardar historial de costo:', he);
+    const { error: ie } = await cliente.from('recipe_items').insert(filas);
+    if (ie) {
+      out.textContent = 'La receta se creó, pero falló el registro de ingredientes: ' + ie.message + '. No vuelvas a crearla; corrige esta receta desde Editar.';
+      console.error(ie);
+      await cargarRecetasAdmin();
+      return;
+    }
   }
 
-  out.textContent =
-    `Receta e ingredientes guardados. ` +
-    `Costo total: ${formatoMoneda(total)} · ` +
-    `Costo por porción: ${formatoMoneda(unitario)}.`;
-
-  [
-    'nombre',
-    'preparacion',
-    'conservacion',
-    'porcionado',
-    'observaciones'
-  ].forEach(id => {
-    document.getElementById(id).value = '';
+  const total = validos.reduce((s, x) => {
+    const m = materiasActuales.find(z => z.id === x.item_id);
+    return s + (Number(m?.cost_per_base_unit ?? m?.last_unit_cost) || 0) * x.quantity;
+  }, 0);
+  const unitario = total / rend;
+  const food = precio > 0 ? unitario / precio * 100 : null;
+  const { error: he } = await cliente.from('recipe_cost_history').insert({
+    recipe_id: recetaId,
+    calculated_cost: total,
+    sale_price: precio,
+    food_cost_percent: food,
+    calculation_note: id
+      ? 'Actualización de receta y precio de venta; cálculo con costos vigentes de materias primas.'
+      : 'Costo calculado al guardar la receta con los costos vigentes de materias primas.'
   });
+  if (he) console.warn('No se pudo guardar historial de costo:', he);
 
-  document.getElementById('rendimiento').value = '1';
-  document.getElementById('unidad').value = 'porción';
-  document.getElementById('precioVenta').value = '0';
+  out.textContent = `Receta ${id ? 'actualizada' : 'guardada'} correctamente. Costo total: ${formatoMoneda(total)} · Costo por ${payload.yield_unit}: ${formatoMoneda(unitario)} · Precio de venta: ${formatoMoneda(precio)} · Margen bruto: ${formatoMoneda(precio - unitario)}.`;
 
-  ingredientesSeleccionados = [];
-
-  dibujarIngredientes();
-  calcularCostoReceta();
-
+  limpiarFormularioReceta();
+  await cargarRecetasAdmin();
   await mostrarRecetas();
 }
 
