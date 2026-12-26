@@ -2048,7 +2048,8 @@ async function imprimirPruebaArea(nombreImpresora) {
       '--------------------------------\n',
       'Comunicacion con QZ Tray\n',
       'y la impresora verificada.\n',
-      '\n\n\n',
+      '\n',
+      '\x1B\x64\x06', // Avanza 6 líneas para dejar todo el texto por encima de la cuchilla
       '\x1D\x56\x00'
     ].join('');
 
