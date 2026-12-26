@@ -6,570 +6,854 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PressStart Control</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <style>
-:root {
-  --azul:#001166;
-  --blanco:#F0F0E7;
-}
-
-* {
-  box-sizing:border-box;
-}
-
-body {
-  margin:0;
-  font-family:Arial,sans-serif;
-  background:var(--blanco);
-  color:var(--azul);
-}
-
-header {
-  background:var(--azul);
-  color:white;
-  padding:24px;
-}
-
-header h1 {
-  margin:0;
-  font-size:25px;
-}
-
-header p {
-  margin:7px 0 0;
-}
-
-main {
-  max-width:850px;
-  margin:auto;
-  padding:22px;
-}
-
-button {
-  background:var(--azul);
-  color:white;
-  border:0;
-  padding:12px 18px;
-  border-radius:8px;
-  cursor:pointer;
-}
-
-input,select,textarea {
-  width:100%;
-  padding:12px;
-  border:1px solid #bbb;
-  border-radius:8px;
-  margin:7px 0 15px;
-  font:inherit;
-}
-
-label {
-  font-weight:bold;
-}
-
-.card {
-  background:white;
-  padding:18px;
-  margin:12px 0;
-  border-radius:12px;
-  border:1px solid #ddd;
-}
-
-.hidden {
-  display:none;
-}
-
-.muted {
-  color:#666;
-  font-size:13px;
-}
-
-h2 {
-  margin-top:28px;
-}
-
-#resultado {
-  overflow-wrap:anywhere;
-  line-height:1.5;
+:root{--azul:#001166;--blanco:#F0F0E7}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:var(--blanco);color:var(--azul)}
+header{background:var(--azul);color:white;padding:24px}
+header h1{margin:0;font-size:25px}
+header p{margin:7px 0 0}
+main{max-width:1000px;margin:auto;padding:22px}
+button{background:var(--azul);color:white;border:0;padding:12px 18px;border-radius:8px;cursor:pointer;margin:4px 4px 4px 0}
+button.secundario{background:#e5e8f4;color:var(--azul);border:1px solid var(--azul)}
+input,select,textarea{width:100%;padding:12px;border:1px solid #bbb;border-radius:8px;margin:7px 0 15px;font:inherit;background:white;color:#172044}
+label{font-weight:bold;display:block}
+.card{background:white;padding:18px;margin:12px 0;border-radius:12px;border:1px solid #ddd}
+.hidden{display:none}
+.muted{color:#666;font-size:13px}
+h2{margin-top:28px}
+.resultado{overflow-wrap:anywhere;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.dato{background:#f7f7f2;padding:12px;border-radius:8px;margin:8px 0}
+.dato strong{display:block;margin-bottom:5px}
+.fila-ingrediente{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end}
+.fila-ingrediente input,.fila-ingrediente select{margin-bottom:8px}
+@media(max-width:650px){
+.fila-ingrediente{grid-template-columns:1fr 1fr}
+.fila-ingrediente .nombre-ingrediente{grid-column:1/-1}
 }
 </style>
 </head>
-
 <body>
 
 <header>
-  <h1>PRESSSTART CONTROL</h1>
-  <p>Gestión gastronómica PressStart</p>
+<h1>PRESSSTART CONTROL</h1>
+<p>Gestión gastronómica PressStart</p>
 </header>
 
 <main>
 
-  <!-- RECETARIO PÚBLICO -->
+<section id="inicio">
+<h2>Recetario digital</h2>
+<p>Consulta las recetas y procedimientos de PressStart.</p>
+<input id="buscar" placeholder="Buscar receta..." oninput="mostrarRecetas()">
+<div id="recetas">Cargando recetas...</div>
+<button onclick="mostrarLogin()">Administración</button>
+</section>
 
-  <section id="inicio">
-    <h2>Recetario digital</h2>
-    <p>Consulta las recetas y procedimientos de PressStart.</p>
+<section id="login" class="hidden">
+<h2>Acceso administrativo</h2>
+<label>Correo electrónico</label>
+<input id="correo" type="email" autocomplete="username">
+<label>Contraseña</label>
+<input id="clave" type="password" autocomplete="current-password">
+<button onclick="iniciarSesion()">Ingresar</button>
+<button class="secundario" onclick="volver()">Volver</button>
+<p id="mensaje" class="resultado"></p>
+</section>
 
-    <input
-      id="buscar"
-      placeholder="Buscar receta..."
-      oninput="mostrarRecetas()"
-    >
+<section id="admin" class="hidden">
+<h2>Administración</h2>
+<p>Sesión administrativa iniciada.</p>
+<button onclick="cerrarSesion()">Cerrar sesión</button>
 
-    <div id="recetas">Cargando recetas...</div>
+<div>
+<button onclick="mostrarPanel('panel-materias')">Materias primas</button>
+<button onclick="mostrarPanel('panel-recetas')">Recetas</button>
+</div>
 
-    <button onclick="mostrarLogin()">Administración</button>
-  </section>
+<section id="panel-materias">
+<h2>Materias primas</h2>
 
-  <!-- ACCESO ADMINISTRATIVO -->
+<div class="card">
+<h3 id="tituloMateria">Registrar materia prima</h3>
+<input type="hidden" id="materiaId">
 
-  <section id="login" class="hidden">
-    <h2>Acceso administrativo</h2>
+<label>Nombre</label>
+<input id="materiaNombre" placeholder="Ej.: Queso cheddar">
 
-    <label>Correo electrónico</label>
-    <input id="correo" type="email">
+<label>Tipo</label>
+<select id="materiaTipo">
+<option value="raw_material">Materia prima</option>
+<option value="product">Producto de reventa</option>
+<option value="supply">Insumo</option>
+</select>
 
-    <label>Contraseña</label>
-    <input id="clave" type="password">
+<div class="grid">
+<div>
+<label>Precio final de factura ($)</label>
+<input id="precioFinal" type="number" min="0" step="1" oninput="calcularMateria()">
+</div>
+<div>
+<label>IVA (%)</label>
+<input id="iva" type="number" min="0" max="100" step="0.01" value="19" oninput="calcularMateria()">
+</div>
+</div>
 
-    <button onclick="iniciarSesion()">Ingresar</button>
-    <button onclick="volver()">Volver</button>
+<label>¿IVA recuperable como crédito fiscal?</label>
+<select id="ivaRecuperable" onchange="calcularMateria()">
+<option value="true">Sí</option>
+<option value="false">No</option>
+</select>
 
-    <p id="mensaje"></p>
-  </section>
+<div class="grid">
+<div>
+<label>Cantidad comprada</label>
+<input id="cantidadCompra" type="number" min="0.000001" step="any" placeholder="Ej.: 2" oninput="calcularMateria()">
+</div>
+<div>
+<label>Unidad de compra</label>
+<select id="unidadCompra" onchange="actualizarUnidadBase()">
+<option value="kg">Kilogramos (kg)</option>
+<option value="g">Gramos (g)</option>
+<option value="l">Litros (l)</option>
+<option value="ml">Mililitros (ml)</option>
+<option value="un">Unidades (un)</option>
+</select>
+</div>
+</div>
 
-  <!-- ADMINISTRACIÓN DE RECETAS -->
+<label>Unidad base para recetas</label>
+<select id="unidadBase" onchange="calcularMateria()">
+<option value="g">Gramos (g)</option>
+<option value="ml">Mililitros (ml)</option>
+<option value="un">Unidades (un)</option>
+</select>
 
-  <section id="admin" class="hidden">
-    <h2>Administración de recetas</h2>
+<div class="dato">
+<strong>Resultado del cálculo</strong>
+<div id="detalleCalculo">Ingresa precio y cantidad para calcular.</div>
+</div>
 
-    <p>Sesión administrativa iniciada.</p>
+<label>Stock mínimo (en unidad base)</label>
+<input id="stockMinimo" type="number" min="0" step="any" value="0">
 
-    <button onclick="cerrarSesion()">Cerrar sesión</button>
+<label>Observaciones</label>
+<textarea id="materiaNotas"></textarea>
 
-    <div class="card">
+<button onclick="guardarMateriaPrima()">Guardar materia prima</button>
+<button class="secundario" onclick="limpiarMateria()">Limpiar</button>
+<p id="resultadoMateria" class="resultado"></p>
+</div>
 
-      <h3>Nueva receta</h3>
+<h3>Materias primas registradas</h3>
+<input id="buscarMateria" placeholder="Buscar materia prima..." oninput="filtrarMaterias()">
+<div id="listaMaterias">Cargando...</div>
+</section>
 
-      <label>Nombre</label>
-      <input id="nombre" placeholder="Nombre de la receta">
+<section id="panel-recetas" class="hidden">
+<h2>Administración de recetas</h2>
 
-      <label>Categoría</label>
-      <select id="categoria">
-        <option value="hamburger">Hamburguesas</option>
-        <option value="sandwich">Sándwiches</option>
-        <option value="beverage">Bebidas</option>
-        <option value="promotion">Promociones</option>
-        <option value="other">Otros</option>
-      </select>
+<div class="card">
+<h3>Nueva receta</h3>
 
-      <label>Rendimiento</label>
-      <input
-        id="rendimiento"
-        type="number"
-        value="1"
-        min="0.001"
-        step="0.001"
-      >
+<label>Nombre</label>
+<input id="nombre" placeholder="Nombre de la receta">
 
-      <label>Unidad de rendimiento</label>
-      <input id="unidad" value="porción">
+<label>Categoría</label>
+<select id="categoria">
+<option value="hamburger">Hamburguesas</option>
+<option value="sandwich">Sándwiches</option>
+<option value="beverage">Bebidas</option>
+<option value="promotion">Promociones</option>
+<option value="other">Otros</option>
+</select>
 
-      <label>Preparación</label>
-      <textarea id="preparacion" rows="6"></textarea>
+<div class="grid">
+<div>
+<label>Rendimiento</label>
+<input id="rendimiento" type="number" value="1" min="0.001" step="0.001" oninput="calcularCostoReceta()">
+</div>
+<div>
+<label>Unidad de rendimiento</label>
+<input id="unidad" value="porción" oninput="calcularCostoReceta()">
+</div>
+<div>
+<label>Precio de venta ($)</label>
+<input id="precioVenta" type="number" min="0" step="1" value="0" oninput="calcularCostoReceta()">
+</div>
+</div>
 
-      <label>Conservación</label>
-      <textarea id="conservacion"></textarea>
+<h3>Ingredientes</h3>
+<p class="muted">Selecciona materias primas registradas e indica la cantidad utilizada en su unidad base.</p>
 
-      <label>Porcionado</label>
-      <textarea id="porcionado"></textarea>
+<div id="ingredientesEditor"></div>
+<button class="secundario" onclick="agregarIngrediente()">Añadir ingrediente</button>
 
-      <label>Observaciones</label>
-      <textarea id="observaciones"></textarea>
+<div class="dato">
+<strong>Costeo estimado</strong>
+<div id="resumenCosto">Agrega ingredientes para calcular.</div>
+</div>
 
-      <button onclick="guardarReceta()">Guardar receta</button>
+<label>Preparación</label>
+<textarea id="preparacion" rows="5"></textarea>
 
-      <p id="resultado"></p>
+<label>Conservación</label>
+<textarea id="conservacion"></textarea>
 
-    </div>
-  </section>
+<label>Porcionado</label>
+<textarea id="porcionado"></textarea>
 
+<label>Observaciones</label>
+<textarea id="observaciones"></textarea>
+
+<button onclick="guardarReceta()">Guardar receta e ingredientes</button>
+<p id="resultado" class="resultado"></p>
+</div>
+</section>
+</section>
 </main>
 
 <script>
 
-// =====================================
+// ======================================
 // CONEXIÓN CON SUPABASE
-// =====================================
+// ======================================
 
-const URL_SUPABASE = "https://vqoetytmercuihnvbkkh.supabase.co";
+const URL_SUPABASE="https://vqoetytmercuihnvbkkh.supabase.co";
+const CLAVE_PUBLICA="sb_publishable_J37YZqRLGBUw3PHq3aFJ_A_VmWEdyA8";
 
-const CLAVE_PUBLICA = "sb_publishable_J37YZqRLGBUw3PHq3aFJ_A_VmWEdyA8";
+const cliente=supabase.createClient(URL_SUPABASE,CLAVE_PUBLICA);
 
-const cliente = supabase.createClient(
-  URL_SUPABASE,
-  CLAVE_PUBLICA
+let recetasActuales=[];
+let materiasActuales=[];
+let ingredientesSeleccionados=[];
+
+const formatoMoneda=n=>new Intl.NumberFormat(
+'es-CL',
+{style:'currency',currency:'CLP',maximumFractionDigits:2}
+).format(Number(n)||0);
+
+function escapar(v){
+const d=document.createElement('div');
+d.textContent=v??'';
+return d.innerHTML;
+}
+
+// ======================================
+// NAVEGACIÓN
+// ======================================
+
+function mostrarPanel(id){
+
+document.getElementById('panel-materias').classList.toggle(
+'hidden',id!=='panel-materias'
 );
 
+document.getElementById('panel-recetas').classList.toggle(
+'hidden',id!=='panel-recetas'
+);
 
-// =====================================
-// VARIABLES
-// =====================================
+if(id==='panel-materias') cargarMaterias();
 
-let recetasActuales = [];
-
-
-// =====================================
-// MOSTRAR RECETAS
-// =====================================
-
-async function mostrarRecetas() {
-
-  const contenedor = document.getElementById("recetas");
-
-  const busqueda = document
-    .getElementById("buscar")
-    .value
-    .toLowerCase();
-
-  const {data,error} = await cliente.rpc(
-    "consultar_recetario_publico"
-  );
-
-  if(error) {
-
-    contenedor.textContent =
-      "No se pudieron cargar las recetas.";
-
-    console.error("Error al cargar recetas:", error);
-
-    return;
-  }
-
-  recetasActuales = data || [];
-
-  const filtradas = recetasActuales.filter(r =>
-    r.nombre.toLowerCase().includes(busqueda) ||
-    r.categoria.toLowerCase().includes(busqueda)
-  );
-
-  contenedor.innerHTML = filtradas.length
-
-    ? filtradas.map(r => `
-      <div class="card">
-
-        <h3>${escapar(r.nombre)}</h3>
-
-        <p class="muted">
-          ${escapar(r.categoria)}
-        </p>
-
-        <button onclick="verReceta('${r.id}')">
-          Ver receta
-        </button>
-
-        <div id="detalle-${r.id}" class="hidden"></div>
-
-      </div>
-    `).join("")
-
-    : "<p>No hay recetas disponibles.</p>";
+if(id==='panel-recetas'){
+cargarMateriasParaRecetas();
+agregarIngredienteSiVacio();
 }
-
-
-// =====================================
-// PROTEGER TEXTO MOSTRADO
-// =====================================
-
-function escapar(valor) {
-
-  const div = document.createElement("div");
-
-  div.textContent = valor ?? "";
-
-  return div.innerHTML;
-}
-
-
-// =====================================
-// VER DETALLE DE RECETA
-// =====================================
-
-function verReceta(id) {
-
-  const r = recetasActuales.find(x => x.id === id);
-
-  if(!r) return;
-
-  const detalle = document.getElementById("detalle-" + id);
-
-  detalle.classList.toggle("hidden");
-
-  detalle.innerHTML = `
-
-    <h4>Ingredientes</h4>
-
-    ${(r.ingredientes || []).map(i =>
-      `<p>
-        ${escapar(i.nombre)}:
-        ${escapar(i.cantidad)}
-        ${escapar(i.unidad)}
-      </p>`
-    ).join("") || "<p>Ingredientes pendientes de registrar.</p>"}
-
-    <h4>Preparación</h4>
-    <p>${escapar(r.preparacion)}</p>
-
-    <h4>Rendimiento</h4>
-    <p>
-      ${escapar(r.rendimiento)}
-      ${escapar(r.unidad)}
-    </p>
-
-    <h4>Conservación</h4>
-    <p>${escapar(r.conservacion)}</p>
-
-    <h4>Porcionado</h4>
-    <p>${escapar(r.porcionado)}</p>
-
-    <h4>Observaciones</h4>
-    <p>${escapar(r.observaciones)}</p>
-
-  `;
-}
-
-
-// =====================================
-// MOSTRAR ACCESO ADMINISTRATIVO
-// =====================================
-
-function mostrarLogin() {
-
-  document.getElementById("inicio").classList.add("hidden");
-
-  document.getElementById("login").classList.remove("hidden");
-}
-
-
-// =====================================
-// VOLVER AL RECETARIO
-// =====================================
-
-function volver() {
-
-  document.getElementById("login").classList.add("hidden");
-
-  document.getElementById("inicio").classList.remove("hidden");
-}
-
-
-// =====================================
-// INICIAR SESIÓN
-// =====================================
-
-async function iniciarSesion() {
-
-  const email = document.getElementById("correo").value.trim();
-
-  const password = document.getElementById("clave").value;
-
-  const mensaje = document.getElementById("mensaje");
-
-  mensaje.textContent = "Verificando acceso...";
-
-  const {data,error} = await cliente.auth.signInWithPassword({
-
-    email,
-    password
-
-  });
-
-  if(error) {
-
-    mensaje.textContent =
-      "No se pudo iniciar sesión: " + error.message;
-
-    console.error("Error de inicio de sesión:", error);
-
-    return;
-  }
-
-  const {data:perfil,error:perfilError} = await cliente
-
-    .from("admin_profiles")
-
-    .select("role,active")
-
-    .eq("user_id",data.user.id)
-
-    .maybeSingle();
-
-
-  if(perfilError || !perfil || !perfil.active) {
-
-    await cliente.auth.signOut();
-
-    mensaje.textContent =
-      "Este usuario no tiene permisos administrativos.";
-
-    console.error("Error al verificar perfil:", perfilError);
-
-    return;
-  }
-
-  document.getElementById("login").classList.add("hidden");
-
-  document.getElementById("admin").classList.remove("hidden");
 
 }
 
+function agregarIngredienteSiVacio(){
+if(!ingredientesSeleccionados.length) agregarIngrediente();
+}
 
-// =====================================
-// GUARDAR NUEVA RECETA
-// =====================================
+// ======================================
+// RECETARIO PÚBLICO
+// ======================================
 
-async function guardarReceta() {
+async function mostrarRecetas(){
 
-  const resultado = document.getElementById("resultado");
+const cont=document.getElementById('recetas');
+const q=(document.getElementById('buscar').value||'').toLowerCase();
 
-  resultado.textContent = "Guardando receta...";
+const {data,error}=await cliente.rpc('consultar_recetario_publico');
 
-  const receta = {
+if(error){
+cont.textContent='No se pudieron cargar las recetas.';
+console.error(error);
+return;
+}
 
-    name: document.getElementById("nombre").value.trim(),
+recetasActuales=data||[];
 
-    category: document.getElementById("categoria").value,
+const filtradas=recetasActuales.filter(r=>
+(r.nombre||'').toLowerCase().includes(q)||
+(r.categoria||'').toLowerCase().includes(q)
+);
 
-    yield_quantity: Number(
-      document.getElementById("rendimiento").value
-    ),
-
-    yield_unit: document.getElementById("unidad").value.trim(),
-
-    preparation: document.getElementById("preparacion").value,
-
-    storage_instructions: document.getElementById("conservacion").value,
-
-    portion_notes: document.getElementById("porcionado").value,
-
-    notes: document.getElementById("observaciones").value
-
-  };
-
-
-  // VALIDAR CAMPOS OBLIGATORIOS
-
-  if(
-    !receta.name ||
-    !receta.yield_quantity ||
-    receta.yield_quantity <= 0
-  ) {
-
-    resultado.textContent =
-      "Completa el nombre y el rendimiento.";
-
-    return;
-  }
-
-
-  // COMPROBAR QUE EXISTA UNA SESIÓN
-
-  const {data:sesionData,error:sesionError} =
-    await cliente.auth.getSession();
-
-  if(sesionError || !sesionData.session) {
-
-    resultado.textContent =
-      "No hay una sesión administrativa activa. Inicia sesión nuevamente.";
-
-    console.error("Error de sesión:", sesionError);
-
-    return;
-  }
-
-
-  // INSERTAR RECETA EN SUPABASE
-
-  const {data,error} = await cliente
-
-    .from("recipes")
-
-    .insert(receta)
-
-    .select();
-
-
-  // MOSTRAR EL ERROR REAL
-
-  if(error) {
-
-    resultado.textContent =
-      "Error al guardar: " +
-      error.message +
-      " | Código: " +
-      (error.code || "No disponible");
-
-    console.error("Error completo al guardar:", error);
-
-    return;
-  }
-
-
-  // CONFIRMAR GUARDADO
-
-  resultado.textContent =
-    "Receta guardada correctamente.";
-
-
-  // LIMPIAR FORMULARIO
-
-  [
-    "nombre",
-    "preparacion",
-    "conservacion",
-    "porcionado",
-    "observaciones"
-  ].forEach(id => {
-
-    document.getElementById(id).value = "";
-
-  });
-
-
-  document.getElementById("rendimiento").value = "1";
-
-  document.getElementById("unidad").value = "porción";
-
-
-  // ACTUALIZAR RECETARIO
-
-  await mostrarRecetas();
+cont.innerHTML=filtradas.length
+?filtradas.map(r=>`
+<div class="card">
+<h3>${escapar(r.nombre)}</h3>
+<p class="muted">${escapar(r.categoria)}</p>
+<button onclick="verReceta('${r.id}')">Ver receta</button>
+<div id="detalle-${r.id}" class="hidden"></div>
+</div>
+`).join('')
+:'<p>No hay recetas disponibles.</p>';
 
 }
 
+function verReceta(id){
 
-// =====================================
-// CERRAR SESIÓN
-// =====================================
+const r=recetasActuales.find(x=>x.id===id);
+if(!r)return;
 
-async function cerrarSesion() {
+const d=document.getElementById('detalle-'+id);
+d.classList.toggle('hidden');
 
-  await cliente.auth.signOut();
+d.innerHTML=`
+<h4>Ingredientes</h4>
+${(r.ingredientes||[]).map(i=>`
+<p>${escapar(i.nombre)}: ${escapar(i.cantidad)} ${escapar(i.unidad)}</p>
+`).join('')||'<p>Ingredientes pendientes de registrar.</p>'}
 
-  document.getElementById("admin").classList.add("hidden");
+<h4>Preparación</h4>
+<p>${escapar(r.preparacion)}</p>
 
-  document.getElementById("inicio").classList.remove("hidden");
+<h4>Rendimiento</h4>
+<p>${escapar(r.rendimiento)} ${escapar(r.unidad)}</p>
+
+<h4>Conservación</h4>
+<p>${escapar(r.conservacion)}</p>
+
+<h4>Porcionado</h4>
+<p>${escapar(r.porcionado)}</p>
+
+<h4>Observaciones</h4>
+<p>${escapar(r.observaciones)}</p>
+`;
 
 }
 
+// ======================================
+// ACCESO ADMINISTRATIVO
+// ======================================
 
-// =====================================
-// CARGA INICIAL
-// =====================================
+function mostrarLogin(){
+document.getElementById('inicio').classList.add('hidden');
+document.getElementById('login').classList.remove('hidden');
+}
+
+function volver(){
+document.getElementById('login').classList.add('hidden');
+document.getElementById('inicio').classList.remove('hidden');
+}
+
+async function iniciarSesion(){
+
+const email=document.getElementById('correo').value.trim();
+const password=document.getElementById('clave').value;
+const m=document.getElementById('mensaje');
+
+m.textContent='Verificando acceso...';
+
+const {data,error}=await cliente.auth.signInWithPassword({
+email,password
+});
+
+if(error){
+m.textContent='No se pudo iniciar sesión: '+error.message;
+console.error(error);
+return;
+}
+
+const {data:perfil,error:pe}=await cliente
+.from('admin_profiles')
+.select('role,active')
+.eq('user_id',data.user.id)
+.maybeSingle();
+
+if(pe||!perfil||!perfil.active){
+await cliente.auth.signOut();
+m.textContent='Este usuario no tiene permisos administrativos.';
+console.error(pe);
+return;
+}
+
+document.getElementById('login').classList.add('hidden');
+document.getElementById('admin').classList.remove('hidden');
+
+mostrarPanel('panel-materias');
+
+}
+
+async function cerrarSesion(){
+await cliente.auth.signOut();
+document.getElementById('admin').classList.add('hidden');
+document.getElementById('inicio').classList.remove('hidden');
+}
+
+// ======================================
+// CÁLCULOS DE MATERIAS PRIMAS
+// ======================================
+
+function actualizarUnidadBase(){
+
+const compra=document.getElementById('unidadCompra').value;
+const base=document.getElementById('unidadBase');
+
+if(compra==='kg'||compra==='g') base.value='g';
+else if(compra==='l'||compra==='ml') base.value='ml';
+else base.value='un';
+
+calcularMateria();
+
+}
+
+function datosCalculo(){
+
+const total=Number(document.getElementById('precioFinal').value);
+const iva=Number(document.getElementById('iva').value);
+const rec=document.getElementById('ivaRecuperable').value==='true';
+const cant=Number(document.getElementById('cantidadCompra').value);
+const u=document.getElementById('unidadCompra').value;
+const b=document.getElementById('unidadBase').value;
+
+let baseCant=cant;
+
+if(u==='kg'&&b==='g') baseCant=cant*1000;
+else if(u==='l'&&b==='ml') baseCant=cant*1000;
+else if(u!==b) return {error:'Las unidades de compra y base no son compatibles.'};
+
+if(!(total>=0)||!(cant>0)||!(iva>=0)||iva>100){
+return {error:'Ingresa un precio, IVA y cantidad válidos.'};
+}
+
+const neto=total/(1+iva/100);
+const impuesto=total-neto;
+const costoBase=(rec?neto:total)/baseCant;
+
+return {
+total,iva,rec,cant,u,b,baseCant,neto,impuesto,costoBase
+};
+
+}
+
+function calcularMateria(){
+
+const d=datosCalculo();
+const el=document.getElementById('detalleCalculo');
+
+if(d.error){
+el.textContent=d.error;
+return;
+}
+
+el.innerHTML=`
+Neto: <b>${formatoMoneda(d.neto)}</b><br>
+IVA: <b>${formatoMoneda(d.impuesto)}</b><br>
+Total factura: <b>${formatoMoneda(d.total)}</b><br>
+Cantidad base: <b>${d.baseCant.toLocaleString('es-CL')} ${d.b}</b><br>
+Costo por ${d.b}: <b>${formatoMoneda(d.costoBase)}</b>
+`;
+
+}
+
+// ======================================
+// GUARDAR MATERIAS PRIMAS
+// ======================================
+
+async function guardarMateriaPrima(){
+
+const out=document.getElementById('resultadoMateria');
+const nombre=document.getElementById('materiaNombre').value.trim();
+const d=datosCalculo();
+const id=document.getElementById('materiaId').value;
+
+out.textContent='Guardando...';
+
+if(!nombre){
+out.textContent='Ingresa el nombre de la materia prima.';
+return;
+}
+
+if(d.error){
+out.textContent=d.error;
+return;
+}
+
+const payload={
+name:nombre,
+item_type:document.getElementById('materiaTipo').value,
+unit:d.b,
+minimum_stock:Number(document.getElementById('stockMinimo').value)||0,
+last_unit_cost:d.costoBase,
+active:true,
+notes:document.getElementById('materiaNotas').value,
+purchase_price_final:d.total,
+vat_rate:d.iva,
+vat_recoverable:d.rec,
+purchase_quantity:d.cant,
+purchase_unit:d.u,
+base_unit:d.b,
+base_quantity:d.baseCant,
+cost_per_base_unit:d.costoBase
+};
+
+let q=id
+?cliente.from('inventory_items').update(payload).eq('id',id)
+:cliente.from('inventory_items').insert(payload);
+
+const {data,error}=await q.select().maybeSingle();
+
+if(error){
+out.textContent='Error al guardar: '+error.message+' | Código: '+(error.code||'');
+console.error(error);
+return;
+}
+
+out.textContent='Materia prima guardada correctamente.';
+
+limpiarMateria(false);
+await cargarMaterias();
+await cargarMateriasParaRecetas();
+
+}
+
+function limpiarMateria(limpiarMensaje=true){
+
+['materiaId','materiaNombre','precioFinal','cantidadCompra','materiaNotas']
+.forEach(id=>document.getElementById(id).value='');
+
+document.getElementById('materiaTipo').value='raw_material';
+document.getElementById('iva').value='19';
+document.getElementById('ivaRecuperable').value='true';
+document.getElementById('unidadCompra').value='kg';
+document.getElementById('unidadBase').value='g';
+document.getElementById('stockMinimo').value='0';
+document.getElementById('tituloMateria').textContent='Registrar materia prima';
+document.getElementById('detalleCalculo').textContent='Ingresa precio y cantidad para calcular.';
+
+if(limpiarMensaje) document.getElementById('resultadoMateria').textContent='';
+
+}
+
+async function cargarMaterias(){
+
+const cont=document.getElementById('listaMaterias');
+cont.textContent='Cargando...';
+
+const {data,error}=await cliente
+.from('inventory_items')
+.select('id,name,item_type,unit,last_unit_cost,minimum_stock,purchase_price_final,vat_rate,vat_recoverable,purchase_quantity,purchase_unit,base_quantity,base_unit,cost_per_base_unit,notes,active')
+.eq('active',true)
+.order('name');
+
+if(error){
+cont.textContent='Error al cargar materias primas: '+error.message;
+console.error(error);
+return;
+}
+
+materiasActuales=data||[];
+filtrarMaterias();
+
+}
+
+function filtrarMaterias(){
+
+const q=(document.getElementById('buscarMateria').value||'').toLowerCase();
+
+const arr=materiasActuales.filter(x=>
+x.name.toLowerCase().includes(q)
+);
+
+document.getElementById('listaMaterias').innerHTML=arr.length
+?arr.map(x=>`
+<div class="card">
+<strong>${escapar(x.name)}</strong>
+<p>Unidad base: ${escapar(x.base_unit||x.unit)} · Costo: ${formatoMoneda(x.cost_per_base_unit??x.last_unit_cost)} por unidad</p>
+<p class="muted">
+Compra: ${x.purchase_quantity??'—'} ${escapar(x.purchase_unit||'')} ·
+IVA: ${x.vat_rate??19}% ·
+${x.vat_recoverable?'IVA recuperable':'IVA no recuperable'}
+</p>
+<button onclick="editarMateria('${x.id}')">Editar</button>
+<button class="secundario" onclick="verHistorial('${x.id}')">Ver historial</button>
+</div>
+`).join('')
+:'<p>No hay materias primas registradas.</p>';
+
+}
+
+function editarMateria(id){
+
+const x=materiasActuales.find(z=>z.id===id);
+if(!x)return;
+
+document.getElementById('materiaId').value=x.id;
+document.getElementById('materiaNombre').value=x.name;
+document.getElementById('materiaTipo').value=x.item_type;
+document.getElementById('precioFinal').value=x.purchase_price_final??'';
+document.getElementById('iva').value=x.vat_rate??19;
+document.getElementById('ivaRecuperable').value=String(x.vat_recoverable??true);
+document.getElementById('cantidadCompra').value=x.purchase_quantity??'';
+document.getElementById('unidadCompra').value=x.purchase_unit??'kg';
+document.getElementById('unidadBase').value=x.base_unit??'g';
+document.getElementById('stockMinimo').value=x.minimum_stock??0;
+document.getElementById('materiaNotas').value=x.notes??'';
+document.getElementById('tituloMateria').textContent='Editar materia prima';
+
+calcularMateria();
+window.scrollTo({top:0,behavior:'smooth'});
+
+}
+
+async function verHistorial(id){
+
+const {data,error}=await cliente
+.from('inventory_item_cost_history')
+.select('purchase_price_final,net_total,vat_amount,vat_rate,vat_recoverable,purchase_quantity,purchase_unit,base_quantity,base_unit,cost_per_base_unit,created_at')
+.eq('item_id',id)
+.order('created_at',{ascending:false});
+
+if(error){
+alert('No se pudo cargar el historial: '+error.message);
+return;
+}
+
+alert(data.length
+?data.map(x=>
+`${new Date(x.created_at).toLocaleString('es-CL')} · ${formatoMoneda(x.cost_per_base_unit)} / ${x.base_unit} · Total ${formatoMoneda(x.purchase_price_final)}`
+).join('\n')
+:'Todavía no hay historial de costos para esta materia prima.');
+
+}
+
+// ======================================
+// INGREDIENTES Y COSTEO DE RECETAS
+// ======================================
+
+async function cargarMateriasParaRecetas(){
+
+const {data,error}=await cliente
+.from('inventory_items')
+.select('id,name,base_unit,unit,cost_per_base_unit,last_unit_cost')
+.eq('active',true)
+.order('name');
+
+if(error){
+console.error(error);
+return;
+}
+
+materiasActuales=data||[];
+actualizarSelectoresIngredientes();
+
+}
+
+function agregarIngrediente(){
+ingredientesSeleccionados.push({id:'',cantidad:0});
+dibujarIngredientes();
+}
+
+function quitarIngrediente(i){
+ingredientesSeleccionados.splice(i,1);
+dibujarIngredientes();
+calcularCostoReceta();
+}
+
+function actualizarSelectoresIngredientes(){
+dibujarIngredientes();
+}
+
+function dibujarIngredientes(){
+
+const cont=document.getElementById('ingredientesEditor');
+if(!cont)return;
+
+cont.innerHTML=ingredientesSeleccionados.map((v,i)=>`
+<div class="fila-ingrediente">
+
+<div class="nombre-ingrediente">
+<label>Materia prima</label>
+<select onchange="cambiarIngrediente(${i},this.value)">
+<option value="">Seleccionar...</option>
+${materiasActuales.map(m=>`
+<option value="${m.id}" ${m.id===v.id?'selected':''}>${escapar(m.name)}</option>
+`).join('')}
+</select>
+</div>
+
+<div>
+<label>Cantidad</label>
+<input type="number" min="0" step="any" value="${v.cantidad||''}" oninput="cambiarCantidad(${i},this.value)">
+</div>
+
+<div>
+<label>Unidad</label>
+<input disabled value="${escapar((materiasActuales.find(m=>m.id===v.id)||{}).base_unit||(materiasActuales.find(m=>m.id===v.id)||{}).unit||'—')}">
+</div>
+
+<button class="secundario" onclick="quitarIngrediente(${i})">Quitar</button>
+
+</div>
+`).join('');
+
+}
+
+function cambiarIngrediente(i,id){
+ingredientesSeleccionados[i].id=id;
+dibujarIngredientes();
+calcularCostoReceta();
+}
+
+function cambiarCantidad(i,v){
+ingredientesSeleccionados[i].cantidad=Number(v);
+calcularCostoReceta();
+}
+
+function costoIngredientes(){
+
+return ingredientesSeleccionados.reduce((s,x)=>{
+
+const m=materiasActuales.find(z=>z.id===x.id);
+
+return s+(m?
+(Number(m.cost_per_base_unit??m.last_unit_cost)||0)*
+(Number(x.cantidad)||0)
+:0);
+
+},0);
+
+}
+
+function calcularCostoReceta(){
+
+const total=costoIngredientes();
+const rend=Number(document.getElementById('rendimiento').value)||1;
+const precio=Number(document.getElementById('precioVenta').value)||0;
+
+document.getElementById('resumenCosto').innerHTML=`
+Costo total: <b>${formatoMoneda(total)}</b><br>
+Costo por ${escapar(document.getElementById('unidad').value||'porción')}:
+<b>${formatoMoneda(total/rend)}</b><br>
+Precio de venta: <b>${formatoMoneda(precio)}</b><br>
+Food cost:
+<b>${precio>0?((total/rend)/precio*100).toFixed(2)+'%':'Ingresa precio de venta'}</b>
+`;
+
+}
+
+// ======================================
+// GUARDAR RECETA E INGREDIENTES
+// ======================================
+
+async function guardarReceta(){
+
+const out=document.getElementById('resultado');
+out.textContent='Guardando receta...';
+
+const nombre=document.getElementById('nombre').value.trim();
+const rend=Number(document.getElementById('rendimiento').value);
+const precio=Number(document.getElementById('precioVenta').value)||0;
+
+const validos=ingredientesSeleccionados.filter(x=>x.id&&x.cantidad>0);
+
+if(!nombre||!(rend>0)){
+out.textContent='Completa el nombre y un rendimiento válido.';
+return;
+}
+
+if(ingredientesSeleccionados.some(x=>x.id&&!(x.cantidad>0))){
+out.textContent='Revisa las cantidades de los ingredientes.';
+return;
+}
+
+const {data:receta,error}=await cliente
+.from('recipes')
+.insert({
+name:nombre,
+category:document.getElementById('categoria').value,
+yield_quantity:rend,
+yield_unit:document.getElementById('unidad').value.trim()||'porción',
+sale_price:precio,
+preparation:document.getElementById('preparacion').value,
+storage_instructions:document.getElementById('conservacion').value,
+portion_notes:document.getElementById('porcionado').value,
+notes:document.getElementById('observaciones').value
+})
+.select()
+.single();
+
+if(error){
+out.textContent='Error al guardar receta: '+error.message+' | Código: '+(error.code||'');
+console.error(error);
+return;
+}
+
+if(validos.length){
+
+const filas=validos.map(x=>{
+const m=materiasActuales.find(z=>z.id===x.id);
+return {
+recipe_id:receta.id,
+item_id:x.id,
+quantity:x.cantidad,
+unit:m.base_unit||m.unit
+};
+});
+
+const {error:ie}=await cliente.from('recipe_items').insert(filas);
+
+if(ie){
+out.textContent='La receta se guardó, pero falló el registro de ingredientes: '+ie.message+' | Código: '+(ie.code||'')+'. No vuelvas a guardar la receta; avísame para corregir los ingredientes.';
+console.error(ie);
+return;
+}
+
+}
+
+const total=costoIngredientes();
+const unitario=total/rend;
+const food=precio>0?unitario/precio*100:null;
+
+const {error:he}=await cliente
+.from('recipe_cost_history')
+.insert({
+recipe_id:receta.id,
+calculated_cost:total,
+sale_price:precio,
+food_cost_percent:food,
+calculation_note:'Costo calculado al guardar la receta con los costos vigentes de materias primas.'
+});
+
+if(he)console.warn('No se pudo guardar historial de costo:',he);
+
+out.textContent=`Receta e ingredientes guardados. Costo total: ${formatoMoneda(total)} · Costo por porción: ${formatoMoneda(unitario)}.`;
+
+['nombre','preparacion','conservacion','porcionado','observaciones']
+.forEach(id=>document.getElementById(id).value='');
+
+document.getElementById('rendimiento').value='1';
+document.getElementById('unidad').value='porción';
+document.getElementById('precioVenta').value='0';
+
+ingredientesSeleccionados=[];
+dibujarIngredientes();
+calcularCostoReceta();
+
+await mostrarRecetas();
+
+}
+
+// ======================================
+// INICIO
+// ======================================
 
 mostrarRecetas();
 
 </script>
-
 </body>
 </html>
