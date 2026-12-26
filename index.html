@@ -1876,11 +1876,18 @@ async function guardarConteo() {
     ids.add(x.item_id);
   }
   out.textContent = 'Guardando conteo...';
-  const countedAt = new Date(`${fecha}T12:00:00`).toISOString();
+  // Conserva la fecha elegida en el formulario y registra la hora local real
+  // del momento en que se guarda el conteo.
+  const ahoraLocal = new Date();
+  const [anioConteo, mesConteo, diaConteo] = fecha.split('-').map(Number);
+  const countedAt = new Date(
+    anioConteo, mesConteo - 1, diaConteo,
+    ahoraLocal.getHours(), ahoraLocal.getMinutes(), ahoraLocal.getSeconds()
+  ).toISOString();
   const { data: conteo, error } = await cliente.from('inventory_counts').insert({
     area_id: areaId, responsible_name: responsable,
     notes: document.getElementById('conteoNotas').value.trim(),
-    status: 'submitted', counted_at: countedAt
+    status: 'completed', counted_at: countedAt
   }).select('id').single();
   if (error) { out.textContent = 'No se pudo guardar el conteo: ' + error.message; console.error(error); return; }
   const lineas = lineasConteoActuales.map(x => ({
