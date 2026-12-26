@@ -372,7 +372,8 @@ h2 { margin-top: 28px; }
   <section id="panel-compras" class="hidden">
     <h2>Compras y proveedores</h2>
     <div class="card">
-      <h3>Registrar proveedor</h3>
+      <h3 id="tituloProveedor">Registrar proveedor</h3>
+      <input type="hidden" id="proveedorId">
       <label>Nombre o razón social</label><input id="proveedorNombre" placeholder="Nombre del proveedor">
       <div class="grid">
         <div><label>RUT</label><input id="proveedorRut" placeholder="RUT"></div>
@@ -384,8 +385,14 @@ h2 { margin-top: 28px; }
       <label>Horarios de atención</label>
       <textarea id="proveedorHorario" rows="3" placeholder="Ej.: Lunes a viernes 09:00 a 18:00; sábado 09:00 a 13:00"></textarea>
       <label>Observaciones</label><textarea id="proveedorNotas"></textarea>
-      <button onclick="guardarProveedor()">Guardar proveedor</button>
+      <button id="botonGuardarProveedor" onclick="guardarProveedor()">Guardar proveedor</button>
+      <button class="secundario" id="botonCancelarProveedor" onclick="limpiarFormularioProveedor()" style="display:none">Cancelar edición</button>
       <p id="resultadoProveedor" class="resultado"></p>
+    </div>
+    <div class="card">
+      <h3>Proveedores registrados</h3>
+      <input id="buscarProveedor" placeholder="Buscar proveedor..." oninput="dibujarProveedores()">
+      <div id="listaProveedores">Cargando proveedores...</div>
     </div>
     <div class="card">
       <h3>Registrar compra</h3>
@@ -415,7 +422,13 @@ h2 { margin-top: 28px; }
       <p id="resultadoCompra" class="resultado"></p>
     </div>
     <h3>Historial de compras</h3>
+    <div class="grid">
+      <div><label>Desde</label><input id="filtroCompraDesde" type="date" onchange="cargarHistorialCompras()"></div>
+      <div><label>Hasta</label><input id="filtroCompraHasta" type="date" onchange="cargarHistorialCompras()"></div>
+      <div><label>Proveedor</label><select id="filtroCompraProveedor" onchange="cargarHistorialCompras()"><option value="">Todos los proveedores</option></select></div>
+    </div>
     <div id="historialCompras">Carga el módulo para ver compras.</div>
+    <div id="detalleCompra" class="card hidden"></div>
   </section>
 
   <!-- RECETAS -->
@@ -1501,22 +1514,74 @@ async function cargarPanelCompras() {
 }
 
 async function cargarProveedores() {
-  const {data,error}=await cliente.from('suppliers').select('id,name,tax_id,phone,email,address,business_hours,active').eq('active',true).order('name');
+  const {data,error}=await cliente.from('suppliers')
+    .select('id,name,tax_id,phone,email,address,business_hours,notes,active')
+    .eq('active',true).order('name');
   if(error){document.getElementById('resultadoProveedor').textContent='Error al cargar proveedores: '+error.message;return;}
   proveedoresActuales=data||[];
-  const sel=document.getElementById('compraProveedor');
-  sel.innerHTML='<option value="">Seleccionar proveedor</option>'+proveedoresActuales.map(x=>`<option value="${x.id}">${escapar(x.name)}</option>`).join('');
+  const opciones=proveedoresActuales.map(x=>`<option value="${x.id}">${escapar(x.name)}</option>`).join('');
+  document.getElementById('compraProveedor').innerHTML='<option value="">Seleccionar proveedor</option>'+opciones;
+  const filtro=document.getElementById('filtroCompraProveedor');
+  if(filtro) filtro.innerHTML='<option value="">Todos los proveedores</option>'+opciones;
+  dibujarProveedores();
+}
+
+function dibujarProveedores() {
+  const cont=document.getElementById('listaProveedores');
+  if(!cont)return;
+  const q=(document.getElementById('buscarProveedor')?.value||'').toLowerCase();
+  const lista=(proveedoresActuales||[]).filter(x =>
+    [x.name,x.tax_id,x.phone,x.email,x.address].some(v=>(v||'').toLowerCase().includes(q))
+  );
+  cont.innerHTML=lista.length?lista.map(x=>`
+    <div class="card">
+      <b>${escapar(x.name)}</b>
+      <p class="muted">RUT: ${escapar(x.tax_id||'—')} · Teléfono: ${escapar(x.phone||'—')}</p>
+      <p>Correo: ${escapar(x.email||'—')}</p>
+      <p>Dirección: ${escapar(x.address||'—')}</p>
+      <p>Horarios: ${escapar(x.business_hours||'—')}</p>
+      <button class="secundario" onclick="editarProveedor('${x.id}')">Editar proveedor</button>
+    </div>
+  `).join(''):'<p>No hay proveedores que coincidan con la búsqueda.</p>';
+}
+
+function editarProveedor(id) {
+  const x=(proveedoresActuales||[]).find(p=>p.id===id);
+  if(!x)return;
+  document.getElementById('proveedorId').value=x.id;
+  document.getElementById('proveedorNombre').value=x.name||'';
+  document.getElementById('proveedorRut').value=x.tax_id||'';
+  document.getElementById('proveedorTelefono').value=x.phone||'';
+  document.getElementById('proveedorCorreo').value=x.email||'';
+  document.getElementById('proveedorDireccion').value=x.address||'';
+  document.getElementById('proveedorHorario').value=x.business_hours||'';
+  document.getElementById('proveedorNotas').value=x.notes||'';
+  document.getElementById('tituloProveedor').textContent='Editar proveedor';
+  document.getElementById('botonGuardarProveedor').textContent='Guardar cambios';
+  document.getElementById('botonCancelarProveedor').style.display='inline-block';
+  document.getElementById('resultadoProveedor').textContent='Editando: '+x.name;
+  document.getElementById('panel-compras').scrollIntoView({behavior:'smooth'});
+}
+
+function limpiarFormularioProveedor() {
+  ['proveedorId','proveedorNombre','proveedorRut','proveedorTelefono','proveedorCorreo','proveedorDireccion','proveedorHorario','proveedorNotas'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('tituloProveedor').textContent='Registrar proveedor';
+  document.getElementById('botonGuardarProveedor').textContent='Guardar proveedor';
+  document.getElementById('botonCancelarProveedor').style.display='none';
+  document.getElementById('resultadoProveedor').textContent='';
 }
 
 async function guardarProveedor() {
   const out=document.getElementById('resultadoProveedor');
+  const id=document.getElementById('proveedorId').value;
   const name=document.getElementById('proveedorNombre').value.trim();
   if(!name){out.textContent='Ingresa el nombre del proveedor.';return;}
   const payload={name,tax_id:document.getElementById('proveedorRut').value.trim(),phone:document.getElementById('proveedorTelefono').value.trim(),email:document.getElementById('proveedorCorreo').value.trim(),address:document.getElementById('proveedorDireccion').value.trim(),business_hours:document.getElementById('proveedorHorario').value.trim(),notes:document.getElementById('proveedorNotas').value.trim(),active:true};
-  const {error}=await cliente.from('suppliers').insert(payload);
+  const query=id?cliente.from('suppliers').update(payload).eq('id',id):cliente.from('suppliers').insert(payload);
+  const {error}=await query;
   if(error){out.textContent='No se pudo guardar el proveedor: '+error.message;console.error(error);return;}
-  ['proveedorNombre','proveedorRut','proveedorTelefono','proveedorCorreo','proveedorDireccion','proveedorHorario','proveedorNotas'].forEach(id=>document.getElementById(id).value='');
-  out.textContent='Proveedor guardado correctamente.';
+  limpiarFormularioProveedor();
+  out.textContent=id?'Proveedor actualizado correctamente.':'Proveedor guardado correctamente.';
   await cargarProveedores();
 }
 
@@ -1608,9 +1673,52 @@ async function guardarCompra(){
 
 async function cargarHistorialCompras(){
   const cont=document.getElementById('historialCompras');
-  const {data,error}=await cliente.from('purchases').select('id,purchase_date,document_type,document_number,total_amount,suppliers(name)').order('purchase_date',{ascending:false}).limit(30);
+  let query=cliente.from('purchases')
+    .select('id,purchase_date,document_type,document_number,total_amount,payment_method,notes,suppliers(name)')
+    .order('purchase_date',{ascending:false}).limit(100);
+  const desde=document.getElementById('filtroCompraDesde')?.value;
+  const hasta=document.getElementById('filtroCompraHasta')?.value;
+  const proveedor=document.getElementById('filtroCompraProveedor')?.value;
+  if(desde)query=query.gte('purchase_date',desde);
+  if(hasta)query=query.lte('purchase_date',hasta);
+  if(proveedor)query=query.eq('supplier_id',proveedor);
+  const {data,error}=await query;
   if(error){cont.textContent='No se pudo cargar el historial: '+error.message;return;}
-  cont.innerHTML=data?.length?data.map(x=>`<div class="card"><b>${escapar(x.suppliers?.name||'Proveedor')}</b><p>${escapar(x.purchase_date)} · ${escapar(x.document_type||'Documento')} ${escapar(x.document_number||'')}</p><strong>${formatoMoneda(x.total_amount)}</strong></div>`).join(''):'<p>Todavía no hay compras registradas.</p>';
+  cont.innerHTML=data?.length?data.map(x=>`
+    <div class="card">
+      <b>${escapar(x.suppliers?.name||'Proveedor')}</b>
+      <p>${escapar(x.purchase_date)} · ${escapar(x.document_type||'Documento')} ${escapar(x.document_number||'')}</p>
+      <p class="muted">Medio de pago: ${escapar(x.payment_method||'—')}</p>
+      <strong>${formatoMoneda(x.total_amount)}</strong>
+      <p><button class="secundario" onclick="verDetalleCompra('${x.id}')">Ver detalle</button></p>
+    </div>
+  `).join(''):'<p>No hay compras para los filtros seleccionados.</p>';
+}
+
+async function verDetalleCompra(id) {
+  const cont=document.getElementById('detalleCompra');
+  cont.classList.remove('hidden');
+  cont.textContent='Cargando detalle...';
+  const {data:compra,error}=await cliente.from('purchases')
+    .select('id,purchase_date,document_type,document_number,total_amount,payment_method,notes,suppliers(name)')
+    .eq('id',id).single();
+  if(error||!compra){cont.textContent='No se pudo cargar la compra: '+(error?.message||'No encontrada');return;}
+  const {data:lineas,error:le}=await cliente.from('purchase_lines')
+    .select('description,quantity,unit,unit_price,final_total,base_quantity,base_unit,base_unit_cost')
+    .eq('purchase_id',id);
+  if(le){cont.textContent='No se pudieron cargar los productos: '+le.message;return;}
+  cont.innerHTML=`
+    <h3>Detalle de compra</h3>
+    <p><b>Proveedor:</b> ${escapar(compra.suppliers?.name||'—')}</p>
+    <p><b>Documento:</b> ${escapar(compra.document_type||'—')} ${escapar(compra.document_number||'')}</p>
+    <p><b>Fecha:</b> ${escapar(compra.purchase_date||'—')}</p>
+    <p><b>Medio de pago:</b> ${escapar(compra.payment_method||'—')}</p>
+    <h4>Productos</h4>
+    ${(lineas||[]).map(x=>`<div class="dato"><b>${escapar(x.description||'Producto')}</b><br>${escapar(x.quantity)} ${escapar(x.unit)} · Total: ${formatoMoneda(x.final_total??(Number(x.quantity)*Number(x.unit_price)))}</div>`).join('')||'<p>Sin líneas registradas.</p>'}
+    <p><b>Total documento: ${formatoMoneda(compra.total_amount)}</b></p>
+    <p>Observaciones: ${escapar(compra.notes||'—')}</p>
+    <button class="secundario" onclick="document.getElementById('detalleCompra').classList.add('hidden')">Cerrar detalle</button>
+  `;
 }
 
 
