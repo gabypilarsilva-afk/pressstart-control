@@ -246,6 +246,7 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-materias')">Materias primas</button>
     <button onclick="mostrarPanel('panel-recetas')">Recetas</button>
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
+    <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
   </div>
 
   <!-- MATERIAS PRIMAS -->
@@ -266,6 +267,17 @@ h2 { margin-top: 28px; }
         <option value="raw_material">Materia prima</option>
         <option value="product">Producto de reventa</option>
         <option value="supply">Insumo</option>
+      </select>
+
+      <label>Área de almacenamiento</label>
+      <select id="materiaArea">
+        <option value="d0d2b58d-4c8a-485d-83b6-4b6072cf1a88">Bodega</option>
+        <option value="782d60d7-76ee-40c9-9437-4d6044d23574">Cocina</option>
+        <option value="58cbc363-66cd-4c24-93bf-539f07a9a279">Barra</option>
+        <option value="cc7d4809-0052-4c79-a660-6026782f0304">Congeladores</option>
+        <option value="2077e480-97b7-4d06-ad3a-5d638ce51d8a">Refrigeradores</option>
+        <option value="7b12643c-06bc-4eb0-82d5-e32a1b7e086c">Aseo y papelería</option>
+        <option value="03c8196a-2038-45a6-b6b4-cf7345b9c6be">Equipamiento</option>
       </select>
 
       <div class="grid">
@@ -429,6 +441,37 @@ h2 { margin-top: 28px; }
     </div>
     <div id="historialCompras">Carga el módulo para ver compras.</div>
     <div id="detalleCompra" class="card hidden"></div>
+  </section>
+
+  <!-- INVENTARIOS -->
+  <section id="panel-inventario" class="hidden">
+    <h2>Inventarios físicos</h2>
+    <p class="muted">Registra el conteo físico por área. Este módulo no modifica automáticamente el stock ni descuenta consumos.</p>
+    <div class="card">
+      <h3>Nuevo conteo</h3>
+      <div class="grid">
+        <div><label>Área</label><select id="conteoArea" onchange="cargarItemsConteo()"><option value="">Seleccionar área</option></select></div>
+        <div><label>Responsable</label><input id="conteoResponsable" placeholder="Nombre de quien realiza el conteo"></div>
+        <div><label>Fecha del conteo</label><input id="conteoFecha" type="date"></div>
+      </div>
+      <label>Observaciones generales</label>
+      <textarea id="conteoNotas" placeholder="Observaciones del inventario"></textarea>
+      <hr>
+      <h3>Productos contados</h3>
+      <p class="muted">Selecciona un producto del área e ingresa su cantidad física en la unidad base indicada.</p>
+      <div id="lineasConteo"></div>
+      <button class="secundario" onclick="agregarLineaConteo()">Añadir producto</button>
+      <p id="resultadoConteo" class="resultado"></p>
+      <button onclick="guardarConteo()">Guardar conteo físico</button>
+    </div>
+    <h3>Historial de conteos</h3>
+    <div class="grid">
+      <div><label>Filtrar por área</label><select id="filtroConteoArea" onchange="cargarHistorialConteos()"><option value="">Todas las áreas</option></select></div>
+      <div><label>Desde</label><input id="filtroConteoDesde" type="date" onchange="cargarHistorialConteos()"></div>
+      <div><label>Hasta</label><input id="filtroConteoHasta" type="date" onchange="cargarHistorialConteos()"></div>
+    </div>
+    <div id="historialConteos">Carga el módulo para ver conteos.</div>
+    <div id="detalleConteo" class="card hidden"></div>
   </section>
 
   <!-- RECETAS -->
@@ -597,6 +640,9 @@ function mostrarPanel(id) {
   document.getElementById('panel-compras').classList.toggle(
     'hidden', id !== 'panel-compras'
   );
+  document.getElementById('panel-inventario').classList.toggle(
+    'hidden', id !== 'panel-inventario'
+  );
 
   if (id === 'panel-materias') cargarMaterias();
 
@@ -604,6 +650,7 @@ function mostrarPanel(id) {
     cargarPanelRecetas();
   }
   if (id === 'panel-compras') cargarPanelCompras();
+  if (id === 'panel-inventario') cargarPanelInventario();
 }
 
 function agregarIngredienteSiVacio() {
@@ -834,6 +881,7 @@ async function guardarMateriaPrima() {
 
   const payload = {
     name: nombre,
+    area_id: document.getElementById('materiaArea').value,
     item_type: document.getElementById('materiaTipo').value,
     unit: d.b,
     minimum_stock: Number(document.getElementById('stockMinimo').value) || 0,
@@ -884,6 +932,7 @@ function limpiarMateria(limpiarMensaje = true) {
   });
 
   document.getElementById('materiaTipo').value = 'raw_material';
+  document.getElementById('materiaArea').value = 'd0d2b58d-4c8a-485d-83b6-4b6072cf1a88';
   document.getElementById('iva').value = '19';
   document.getElementById('ivaRecuperable').value = 'true';
   document.getElementById('unidadCompra').value = 'kg';
@@ -976,6 +1025,7 @@ function editarMateria(id) {
   document.getElementById('materiaId').value = x.id;
   document.getElementById('materiaNombre').value = x.name;
   document.getElementById('materiaTipo').value = x.item_type;
+  document.getElementById('materiaArea').value = x.area_id || 'd0d2b58d-4c8a-485d-83b6-4b6072cf1a88';
   document.getElementById('precioFinal').value = x.purchase_price_final ?? '';
   document.getElementById('iva').value = x.vat_rate ?? 19;
   document.getElementById('ivaRecuperable').value =
@@ -1719,6 +1769,177 @@ async function verDetalleCompra(id) {
     <p>Observaciones: ${escapar(compra.notes||'—')}</p>
     <button class="secundario" onclick="document.getElementById('detalleCompra').classList.add('hidden')">Cerrar detalle</button>
   `;
+}
+
+
+// ======================================
+// INVENTARIOS FÍSICOS
+// ======================================
+let areasInventario = [];
+let itemsConteoActuales = [];
+let lineasConteoActuales = [];
+
+async function cargarPanelInventario() {
+  const out = document.getElementById('resultadoConteo');
+  out.textContent = 'Cargando áreas...';
+  const { data, error } = await cliente.from('areas')
+    .select('id,name,description,active').eq('active', true).order('name');
+  if (error) { out.textContent = 'No se pudieron cargar las áreas: ' + error.message; return; }
+  areasInventario = data || [];
+  const opciones = areasInventario.map(a => `<option value="${a.id}">${escapar(a.name)}</option>`).join('');
+  document.getElementById('conteoArea').innerHTML = '<option value="">Seleccionar área</option>' + opciones;
+  document.getElementById('filtroConteoArea').innerHTML = '<option value="">Todas las áreas</option>' + opciones;
+  document.getElementById('conteoFecha').value ||= fechaHoyLocal();
+  lineasConteoActuales = [];
+  dibujarLineasConteo();
+  out.textContent = '';
+  await cargarHistorialConteos();
+}
+
+async function cargarItemsConteo() {
+  const areaId = document.getElementById('conteoArea').value;
+  lineasConteoActuales = [];
+  if (!areaId) { itemsConteoActuales = []; dibujarLineasConteo(); return; }
+  const { data, error } = await cliente.from('inventory_items')
+    .select('id,name,unit,base_unit,item_type,area_id,active')
+    .eq('active', true).eq('area_id', areaId).order('name');
+  if (error) {
+    document.getElementById('resultadoConteo').textContent = 'No se pudieron cargar los productos del área: ' + error.message;
+    return;
+  }
+  itemsConteoActuales = data || [];
+  dibujarLineasConteo();
+  if (!itemsConteoActuales.length) document.getElementById('lineasConteo').innerHTML = '<p>No hay productos activos asociados a esta área. Primero registra o asigna productos en Materias primas.</p>';
+}
+
+function agregarLineaConteo() {
+  if (!document.getElementById('conteoArea').value) {
+    document.getElementById('resultadoConteo').textContent = 'Selecciona un área antes de añadir productos.';
+    return;
+  }
+  if (!itemsConteoActuales.length) {
+    document.getElementById('resultadoConteo').textContent = 'No hay productos registrados en esta área para contar.';
+    return;
+  }
+  lineasConteoActuales.push({ item_id: '', quantity: '', lot_code: '', expiration_date: '', observation: '' });
+  dibujarLineasConteo();
+}
+
+function actualizarLineaConteo(index, campo, valor) {
+  if (!lineasConteoActuales[index]) return;
+  lineasConteoActuales[index][campo] = valor;
+}
+
+function eliminarLineaConteo(index) {
+  lineasConteoActuales.splice(index, 1);
+  dibujarLineasConteo();
+}
+
+function dibujarLineasConteo() {
+  const cont = document.getElementById('lineasConteo');
+  if (!cont) return;
+  if (!lineasConteoActuales.length) { cont.innerHTML = '<p class="muted">Aún no agregas productos al conteo.</p>'; return; }
+  const opciones = itemsConteoActuales.map(x => `<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit || x.unit || 'un')}</option>`).join('');
+  cont.innerHTML = lineasConteoActuales.map((x, i) => `
+    <div class="card">
+      <label>Producto</label>
+      <select onchange="actualizarLineaConteo(${i},'item_id',this.value)">
+        <option value="">Seleccionar producto</option>${opciones}
+      </select>
+      <div class="grid">
+        <div><label>Cantidad física</label><input type="number" min="0" step="any" value="${escapar(x.quantity)}" onchange="actualizarLineaConteo(${i},'quantity',this.value)" placeholder="Cantidad"></div>
+        <div><label>Lote</label><input value="${escapar(x.lot_code)}" onchange="actualizarLineaConteo(${i},'lot_code',this.value)" placeholder="Código de lote"></div>
+        <div><label>Vencimiento</label><input type="date" value="${escapar(x.expiration_date)}" onchange="actualizarLineaConteo(${i},'expiration_date',this.value)"></div>
+      </div>
+      <label>Observación</label><input value="${escapar(x.observation)}" onchange="actualizarLineaConteo(${i},'observation',this.value)" placeholder="Estado, ubicación u observación">
+      <button class="secundario" onclick="eliminarLineaConteo(${i})">Quitar producto</button>
+    </div>`).join('');
+  lineasConteoActuales.forEach((x, i) => {
+    const selects = cont.querySelectorAll('select');
+    if (selects[i]) selects[i].value = x.item_id;
+  });
+}
+
+async function guardarConteo() {
+  const out = document.getElementById('resultadoConteo');
+  const areaId = document.getElementById('conteoArea').value;
+  const responsable = document.getElementById('conteoResponsable').value.trim();
+  const fecha = document.getElementById('conteoFecha').value || fechaHoyLocal();
+  if (!areaId) { out.textContent = 'Selecciona el área del conteo.'; return; }
+  if (!responsable) { out.textContent = 'Ingresa el nombre del responsable.'; return; }
+  if (!lineasConteoActuales.length) { out.textContent = 'Agrega al menos un producto al conteo.'; return; }
+  const ids = new Set();
+  for (const x of lineasConteoActuales) {
+    if (!x.item_id || x.quantity === '' || !Number.isFinite(Number(x.quantity)) || Number(x.quantity) < 0) {
+      out.textContent = 'Cada línea debe tener un producto y una cantidad válida (igual o mayor que cero).'; return;
+    }
+    if (ids.has(x.item_id)) { out.textContent = 'Hay un producto repetido en el conteo. Registra cada producto una sola vez.'; return; }
+    ids.add(x.item_id);
+  }
+  out.textContent = 'Guardando conteo...';
+  const countedAt = new Date(`${fecha}T12:00:00`).toISOString();
+  const { data: conteo, error } = await cliente.from('inventory_counts').insert({
+    area_id: areaId, responsible_name: responsable,
+    notes: document.getElementById('conteoNotas').value.trim(),
+    status: 'completed', counted_at: countedAt
+  }).select('id').single();
+  if (error) { out.textContent = 'No se pudo guardar el conteo: ' + error.message; console.error(error); return; }
+  const lineas = lineasConteoActuales.map(x => ({
+    count_id: conteo.id, item_id: x.item_id, quantity: Number(x.quantity),
+    lot_code: x.lot_code.trim() || null, expiration_date: x.expiration_date || null,
+    observation: x.observation.trim() || null
+  }));
+  const { error: errorLineas } = await cliente.from('inventory_count_lines').insert(lineas);
+  if (errorLineas) {
+    out.textContent = 'El encabezado del conteo se guardó, pero falló el registro de sus productos: ' + errorLineas.message + '. No vuelvas a guardar el mismo conteo; revisa el historial.';
+    console.error(errorLineas); await cargarHistorialConteos(); return;
+  }
+  out.textContent = 'Conteo físico guardado correctamente.';
+  document.getElementById('conteoResponsable').value = '';
+  document.getElementById('conteoNotas').value = '';
+  lineasConteoActuales = [];
+  dibujarLineasConteo();
+  await cargarHistorialConteos();
+}
+
+async function cargarHistorialConteos() {
+  const cont = document.getElementById('historialConteos');
+  if (!cont) return;
+  let q = cliente.from('inventory_counts')
+    .select('id,area_id,responsible_name,notes,status,counted_at')
+    .order('counted_at', { ascending: false }).limit(100);
+  const area = document.getElementById('filtroConteoArea')?.value;
+  const desde = document.getElementById('filtroConteoDesde')?.value;
+  const hasta = document.getElementById('filtroConteoHasta')?.value;
+  if (area) q = q.eq('area_id', area);
+  if (desde) q = q.gte('counted_at', `${desde}T00:00:00`);
+  if (hasta) q = q.lte('counted_at', `${hasta}T23:59:59`);
+  const { data, error } = await q;
+  if (error) { cont.textContent = 'No se pudo cargar el historial: ' + error.message; return; }
+  cont.innerHTML = data?.length ? data.map(x => {
+    const areaNombre = areasInventario.find(a => a.id === x.area_id)?.name || 'Área';
+    return `<div class="card"><b>${escapar(areaNombre)}</b><p>${escapar(new Date(x.counted_at).toLocaleString('es-CL'))}</p><p>Responsable: ${escapar(x.responsible_name)}</p><p class="muted">Estado: ${escapar(x.status || '—')}</p><button class="secundario" onclick="verDetalleConteo('${x.id}')">Ver conteo</button></div>`;
+  }).join('') : '<p>No hay conteos registrados para los filtros seleccionados.</p>';
+}
+
+async function verDetalleConteo(id) {
+  const cont = document.getElementById('detalleConteo');
+  cont.classList.remove('hidden'); cont.textContent = 'Cargando detalle...';
+  const { data: c, error } = await cliente.from('inventory_counts')
+    .select('id,area_id,responsible_name,notes,status,counted_at').eq('id', id).single();
+  if (error || !c) { cont.textContent = 'No se pudo cargar el conteo: ' + (error?.message || 'No encontrado'); return; }
+  const { data: lineas, error: le } = await cliente.from('inventory_count_lines')
+    .select('item_id,quantity,lot_code,expiration_date,observation').eq('count_id', id);
+  if (le) { cont.textContent = 'No se pudieron cargar los productos: ' + le.message; return; }
+  const itemIds = (lineas || []).map(x => x.item_id);
+  let items = [];
+  if (itemIds.length) {
+    const { data, error: ie } = await cliente.from('inventory_items').select('id,name,unit,base_unit').in('id', itemIds);
+    if (ie) { cont.textContent = 'No se pudieron cargar los nombres de productos: ' + ie.message; return; }
+    items = data || [];
+  }
+  const areaNombre = areasInventario.find(a => a.id === c.area_id)?.name || 'Área';
+  cont.innerHTML = `<h3>Detalle del conteo · ${escapar(areaNombre)}</h3><p><b>Fecha:</b> ${escapar(new Date(c.counted_at).toLocaleString('es-CL'))}</p><p><b>Responsable:</b> ${escapar(c.responsible_name)}</p><p><b>Observaciones:</b> ${escapar(c.notes || '—')}</p><h4>Productos</h4>${(lineas || []).map(x => { const it = items.find(z => z.id === x.item_id); return `<div class="dato"><b>${escapar(it?.name || 'Producto')}</b><br>Cantidad: ${escapar(x.quantity)} ${escapar(it?.base_unit || it?.unit || '')}<br>Lote: ${escapar(x.lot_code || '—')} · Vencimiento: ${escapar(x.expiration_date || '—')}<br>Observación: ${escapar(x.observation || '—')}</div>`; }).join('') || '<p>Sin productos registrados.</p>'}<button class="secundario" onclick="document.getElementById('detalleConteo').classList.add('hidden')">Cerrar detalle</button>`;
 }
 
 
