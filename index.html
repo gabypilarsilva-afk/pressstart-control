@@ -2049,7 +2049,7 @@ async function imprimirPruebaArea(nombreImpresora) {
       'Comunicacion con QZ Tray\n',
       'y la impresora verificada.\n',
       '\n\n\n',
-      '\x1D V 0'
+      '\x1D\x56\x00'
     ].join('');
 
     await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'plain', data: datos }]);
