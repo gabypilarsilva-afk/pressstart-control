@@ -379,6 +379,10 @@ h2 { margin-top: 28px; }
         <div><label>Teléfono</label><input id="proveedorTelefono" placeholder="Teléfono"></div>
         <div><label>Correo electrónico</label><input id="proveedorCorreo" type="email" placeholder="Correo"></div>
       </div>
+      <label>Dirección</label>
+      <input id="proveedorDireccion" placeholder="Calle, número, comuna y ciudad">
+      <label>Horarios de atención</label>
+      <textarea id="proveedorHorario" rows="3" placeholder="Ej.: Lunes a viernes 09:00 a 18:00; sábado 09:00 a 13:00"></textarea>
       <label>Observaciones</label><textarea id="proveedorNotas"></textarea>
       <button onclick="guardarProveedor()">Guardar proveedor</button>
       <p id="resultadoProveedor" class="resultado"></p>
@@ -1497,7 +1501,7 @@ async function cargarPanelCompras() {
 }
 
 async function cargarProveedores() {
-  const {data,error}=await cliente.from('suppliers').select('id,name,tax_id,phone,email,active').eq('active',true).order('name');
+  const {data,error}=await cliente.from('suppliers').select('id,name,tax_id,phone,email,address,business_hours,active').eq('active',true).order('name');
   if(error){document.getElementById('resultadoProveedor').textContent='Error al cargar proveedores: '+error.message;return;}
   proveedoresActuales=data||[];
   const sel=document.getElementById('compraProveedor');
@@ -1508,10 +1512,10 @@ async function guardarProveedor() {
   const out=document.getElementById('resultadoProveedor');
   const name=document.getElementById('proveedorNombre').value.trim();
   if(!name){out.textContent='Ingresa el nombre del proveedor.';return;}
-  const payload={name,tax_id:document.getElementById('proveedorRut').value.trim(),phone:document.getElementById('proveedorTelefono').value.trim(),email:document.getElementById('proveedorCorreo').value.trim(),notes:document.getElementById('proveedorNotas').value.trim(),active:true};
+  const payload={name,tax_id:document.getElementById('proveedorRut').value.trim(),phone:document.getElementById('proveedorTelefono').value.trim(),email:document.getElementById('proveedorCorreo').value.trim(),address:document.getElementById('proveedorDireccion').value.trim(),business_hours:document.getElementById('proveedorHorario').value.trim(),notes:document.getElementById('proveedorNotas').value.trim(),active:true};
   const {error}=await cliente.from('suppliers').insert(payload);
   if(error){out.textContent='No se pudo guardar el proveedor: '+error.message;console.error(error);return;}
-  ['proveedorNombre','proveedorRut','proveedorTelefono','proveedorCorreo','proveedorNotas'].forEach(id=>document.getElementById(id).value='');
+  ['proveedorNombre','proveedorRut','proveedorTelefono','proveedorCorreo','proveedorDireccion','proveedorHorario','proveedorNotas'].forEach(id=>document.getElementById(id).value='');
   out.textContent='Proveedor guardado correctamente.';
   await cargarProveedores();
 }
