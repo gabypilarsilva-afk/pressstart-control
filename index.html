@@ -1887,7 +1887,7 @@ async function guardarConteo() {
   const { data: conteo, error } = await cliente.from('inventory_counts').insert({
     area_id: areaId, responsible_name: responsable,
     notes: document.getElementById('conteoNotas').value.trim(),
-    status: 'completed', counted_at: countedAt
+    status: 'submitted', counted_at: countedAt
   }).select('id').single();
   if (error) { out.textContent = 'No se pudo guardar el conteo: ' + error.message; console.error(error); return; }
   const lineas = lineasConteoActuales.map(x => ({
