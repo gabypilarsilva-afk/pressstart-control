@@ -271,12 +271,11 @@ h2 { margin-top: 28px; }
 
       <label>Área de almacenamiento</label>
       <select id="materiaArea">
-        <option value="d0d2b58d-4c8a-485d-83b6-4b6072cf1a88">Bodega</option>
         <option value="782d60d7-76ee-40c9-9437-4d6044d23574">Cocina</option>
-        <option value="58cbc363-66cd-4c24-93bf-539f07a9a279">Barra</option>
-        <option value="cc7d4809-0052-4c79-a660-6026782f0304">Congeladores</option>
-        <option value="2077e480-97b7-4d06-ad3a-5d638ce51d8a">Refrigeradores</option>
+        <option value="58cbc363-66cd-4c24-93bf-539f07a9a279">Barra / Bebestibles</option>
         <option value="7b12643c-06bc-4eb0-82d5-e32a1b7e086c">Aseo y papelería</option>
+        <option value="30179e68-cbc0-4c02-8ec7-00e170ba6981">Consolas</option>
+        <option value="43e57ca9-9eb0-45e0-b99c-1e4df316acda">Controles</option>
         <option value="03c8196a-2038-45a6-b6b4-cf7345b9c6be">Equipamiento</option>
       </select>
 
@@ -932,7 +931,7 @@ function limpiarMateria(limpiarMensaje = true) {
   });
 
   document.getElementById('materiaTipo').value = 'raw_material';
-  document.getElementById('materiaArea').value = 'd0d2b58d-4c8a-485d-83b6-4b6072cf1a88';
+  document.getElementById('materiaArea').value = '782d60d7-76ee-40c9-9437-4d6044d23574';
   document.getElementById('iva').value = '19';
   document.getElementById('ivaRecuperable').value = 'true';
   document.getElementById('unidadCompra').value = 'kg';
@@ -1025,7 +1024,7 @@ function editarMateria(id) {
   document.getElementById('materiaId').value = x.id;
   document.getElementById('materiaNombre').value = x.name;
   document.getElementById('materiaTipo').value = x.item_type;
-  document.getElementById('materiaArea').value = x.area_id || 'd0d2b58d-4c8a-485d-83b6-4b6072cf1a88';
+  document.getElementById('materiaArea').value = x.area_id || '782d60d7-76ee-40c9-9437-4d6044d23574';
   document.getElementById('precioFinal').value = x.purchase_price_final ?? '';
   document.getElementById('iva').value = x.vat_rate ?? 19;
   document.getElementById('ivaRecuperable').value =
