@@ -6,212 +6,401 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PressStart Control</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
-:root{--azul:#001166;--blanco:#F0F0E7}
-*{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:var(--blanco);color:var(--azul)}
-header{background:var(--azul);color:white;padding:24px}
-header h1{margin:0;font-size:25px}
-header p{margin:7px 0 0}
-main{max-width:1000px;margin:auto;padding:22px}
-button{background:var(--azul);color:white;border:0;padding:12px 18px;border-radius:8px;cursor:pointer;margin:4px 4px 4px 0}
-button.secundario{background:#e5e8f4;color:var(--azul);border:1px solid var(--azul)}
-input,select,textarea{width:100%;padding:12px;border:1px solid #bbb;border-radius:8px;margin:7px 0 15px;font:inherit;background:white;color:#172044}
-label{font-weight:bold;display:block}
-.card{background:white;padding:18px;margin:12px 0;border-radius:12px;border:1px solid #ddd}
-.hidden{display:none}
-.muted{color:#666;font-size:13px}
-h2{margin-top:28px}
-.resultado{overflow-wrap:anywhere;line-height:1.5}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.dato{background:#f7f7f2;padding:12px;border-radius:8px;margin:8px 0}
-.dato strong{display:block;margin-bottom:5px}
-.fila-ingrediente{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end}
-.fila-ingrediente input,.fila-ingrediente select{margin-bottom:8px}
-@media(max-width:650px){
-.fila-ingrediente{grid-template-columns:1fr 1fr}
-.fila-ingrediente .nombre-ingrediente{grid-column:1/-1}
+:root {
+  --azul: #001166;
+  --blanco: #F0F0E7;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: var(--blanco);
+  color: var(--azul);
+}
+
+header {
+  background: var(--azul);
+  color: white;
+  padding: 24px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 25px;
+}
+
+header p { margin: 7px 0 0; }
+
+main {
+  max-width: 1000px;
+  margin: auto;
+  padding: 22px;
+}
+
+button {
+  background: var(--azul);
+  color: white;
+  border: 0;
+  padding: 12px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  margin: 4px 4px 4px 0;
+}
+
+button.secundario {
+  background: #e5e8f4;
+  color: var(--azul);
+  border: 1px solid var(--azul);
+}
+
+input, select, textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #bbb;
+  border-radius: 8px;
+  margin: 7px 0 15px;
+  font: inherit;
+  background: white;
+  color: #172044;
+}
+
+label {
+  font-weight: bold;
+  display: block;
+}
+
+.card {
+  background: white;
+  padding: 18px;
+  margin: 12px 0;
+  border-radius: 12px;
+  border: 1px solid #ddd;
+}
+
+.hidden { display: none; }
+
+.muted {
+  color: #666;
+  font-size: 13px;
+}
+
+h2 { margin-top: 28px; }
+
+.resultado {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.dato {
+  background: #f7f7f2;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.dato strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.fila-ingrediente {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.fila-ingrediente input,
+.fila-ingrediente select {
+  margin-bottom: 8px;
+}
+
+@media(max-width:650px) {
+  .fila-ingrediente {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .fila-ingrediente .nombre-ingrediente {
+    grid-column: 1/-1;
+  }
 }
 </style>
 </head>
+
 <body>
 
 <header>
-<h1>PRESSSTART CONTROL</h1>
-<p>Gestión gastronómica PressStart</p>
+  <h1>PRESSSTART CONTROL</h1>
+  <p>Gestión gastronómica PressStart</p>
 </header>
 
 <main>
 
 <section id="inicio">
-<h2>Recetario digital</h2>
-<p>Consulta las recetas y procedimientos de PressStart.</p>
-<input id="buscar" placeholder="Buscar receta..." oninput="mostrarRecetas()">
-<div id="recetas">Cargando recetas...</div>
-<button onclick="mostrarLogin()">Administración</button>
+  <h2>Recetario digital</h2>
+  <p>Consulta las recetas y procedimientos de PressStart.</p>
+
+  <input
+    id="buscar"
+    placeholder="Buscar receta..."
+    oninput="mostrarRecetas()"
+  >
+
+  <div id="recetas">Cargando recetas...</div>
+
+  <button onclick="mostrarLogin()">Administración</button>
 </section>
 
 <section id="login" class="hidden">
-<h2>Acceso administrativo</h2>
-<label>Correo electrónico</label>
-<input id="correo" type="email" autocomplete="username">
-<label>Contraseña</label>
-<input id="clave" type="password" autocomplete="current-password">
-<button onclick="iniciarSesion()">Ingresar</button>
-<button class="secundario" onclick="volver()">Volver</button>
-<p id="mensaje" class="resultado"></p>
+  <h2>Acceso administrativo</h2>
+
+  <label>Correo electrónico</label>
+  <input id="correo" type="email" autocomplete="username">
+
+  <label>Contraseña</label>
+  <input id="clave" type="password" autocomplete="current-password">
+
+  <button onclick="iniciarSesion()">Ingresar</button>
+  <button class="secundario" onclick="volver()">Volver</button>
+
+  <p id="mensaje" class="resultado"></p>
 </section>
 
 <section id="admin" class="hidden">
-<h2>Administración</h2>
-<p>Sesión administrativa iniciada.</p>
-<button onclick="cerrarSesion()">Cerrar sesión</button>
+  <h2>Administración</h2>
+  <p>Sesión administrativa iniciada.</p>
 
-<div>
-<button onclick="mostrarPanel('panel-materias')">Materias primas</button>
-<button onclick="mostrarPanel('panel-recetas')">Recetas</button>
-</div>
+  <button onclick="cerrarSesion()">Cerrar sesión</button>
 
-<section id="panel-materias">
-<h2>Materias primas</h2>
+  <div>
+    <button onclick="mostrarPanel('panel-materias')">Materias primas</button>
+    <button onclick="mostrarPanel('panel-recetas')">Recetas</button>
+  </div>
 
-<div class="card">
-<h3 id="tituloMateria">Registrar materia prima</h3>
-<input type="hidden" id="materiaId">
+  <!-- MATERIAS PRIMAS -->
 
-<label>Nombre</label>
-<input id="materiaNombre" placeholder="Ej.: Queso cheddar">
+  <section id="panel-materias">
+    <h2>Materias primas</h2>
 
-<label>Tipo</label>
-<select id="materiaTipo">
-<option value="raw_material">Materia prima</option>
-<option value="product">Producto de reventa</option>
-<option value="supply">Insumo</option>
-</select>
+    <div class="card">
+      <h3 id="tituloMateria">Registrar materia prima</h3>
 
-<div class="grid">
-<div>
-<label>Precio final de factura ($)</label>
-<input id="precioFinal" type="number" min="0" step="1" oninput="calcularMateria()">
-</div>
-<div>
-<label>IVA (%)</label>
-<input id="iva" type="number" min="0" max="100" step="0.01" value="19" oninput="calcularMateria()">
-</div>
-</div>
+      <input type="hidden" id="materiaId">
 
-<label>¿IVA recuperable como crédito fiscal?</label>
-<select id="ivaRecuperable" onchange="calcularMateria()">
-<option value="true">Sí</option>
-<option value="false">No</option>
-</select>
+      <label>Nombre</label>
+      <input id="materiaNombre" placeholder="Ej.: Queso cheddar">
 
-<div class="grid">
-<div>
-<label>Cantidad comprada</label>
-<input id="cantidadCompra" type="number" min="0.000001" step="any" placeholder="Ej.: 2" oninput="calcularMateria()">
-</div>
-<div>
-<label>Unidad de compra</label>
-<select id="unidadCompra" onchange="actualizarUnidadBase()">
-<option value="kg">Kilogramos (kg)</option>
-<option value="g">Gramos (g)</option>
-<option value="l">Litros (l)</option>
-<option value="ml">Mililitros (ml)</option>
-<option value="un">Unidades (un)</option>
-</select>
-</div>
-</div>
+      <label>Tipo</label>
+      <select id="materiaTipo">
+        <option value="raw_material">Materia prima</option>
+        <option value="product">Producto de reventa</option>
+        <option value="supply">Insumo</option>
+      </select>
 
-<label>Unidad base para recetas</label>
-<select id="unidadBase" onchange="calcularMateria()">
-<option value="g">Gramos (g)</option>
-<option value="ml">Mililitros (ml)</option>
-<option value="un">Unidades (un)</option>
-</select>
+      <div class="grid">
+        <div>
+          <label>Precio final de factura ($)</label>
+          <input
+            id="precioFinal"
+            type="number"
+            min="0"
+            step="1"
+            oninput="calcularMateria()"
+          >
+        </div>
 
-<div class="dato">
-<strong>Resultado del cálculo</strong>
-<div id="detalleCalculo">Ingresa precio y cantidad para calcular.</div>
-</div>
+        <div>
+          <label>IVA (%)</label>
+          <input
+            id="iva"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            value="19"
+            oninput="calcularMateria()"
+          >
+        </div>
+      </div>
 
-<label>Stock mínimo (en unidad base)</label>
-<input id="stockMinimo" type="number" min="0" step="any" value="0">
+      <label>¿IVA recuperable como crédito fiscal?</label>
+      <select id="ivaRecuperable" onchange="calcularMateria()">
+        <option value="true">Sí</option>
+        <option value="false">No</option>
+      </select>
 
-<label>Observaciones</label>
-<textarea id="materiaNotas"></textarea>
+      <div class="grid">
+        <div>
+          <label>Cantidad comprada</label>
+          <input
+            id="cantidadCompra"
+            type="number"
+            min="0.000001"
+            step="any"
+            placeholder="Ej.: 2"
+            oninput="calcularMateria()"
+          >
+        </div>
 
-<button onclick="guardarMateriaPrima()">Guardar materia prima</button>
-<button class="secundario" onclick="limpiarMateria()">Limpiar</button>
-<p id="resultadoMateria" class="resultado"></p>
-</div>
+        <div>
+          <label>Unidad de compra</label>
+          <select id="unidadCompra" onchange="actualizarUnidadBase()">
+            <option value="kg">Kilogramos (kg)</option>
+            <option value="g">Gramos (g)</option>
+            <option value="l">Litros (l)</option>
+            <option value="ml">Mililitros (ml)</option>
+            <option value="un">Unidades (un)</option>
+          </select>
+        </div>
+      </div>
 
-<h3>Materias primas registradas</h3>
-<input id="buscarMateria" placeholder="Buscar materia prima..." oninput="filtrarMaterias()">
-<div id="listaMaterias">Cargando...</div>
+      <label>Unidad base para recetas</label>
+      <select id="unidadBase" onchange="calcularMateria()">
+        <option value="g">Gramos (g)</option>
+        <option value="ml">Mililitros (ml)</option>
+        <option value="un">Unidades (un)</option>
+      </select>
+
+      <div class="dato">
+        <strong>Resultado del cálculo</strong>
+        <div id="detalleCalculo">
+          Ingresa precio y cantidad para calcular.
+        </div>
+      </div>
+
+      <label>Stock mínimo (en unidad base)</label>
+      <input
+        id="stockMinimo"
+        type="number"
+        min="0"
+        step="any"
+        value="0"
+      >
+
+      <label>Observaciones</label>
+      <textarea id="materiaNotas"></textarea>
+
+      <button onclick="guardarMateriaPrima()">Guardar materia prima</button>
+      <button class="secundario" onclick="limpiarMateria()">Limpiar</button>
+
+      <p id="resultadoMateria" class="resultado"></p>
+    </div>
+
+    <h3>Materias primas registradas</h3>
+
+    <input
+      id="buscarMateria"
+      placeholder="Buscar materia prima..."
+      oninput="filtrarMaterias()"
+    >
+
+    <div id="listaMaterias">Cargando...</div>
+  </section>
+
+  <!-- RECETAS -->
+
+  <section id="panel-recetas" class="hidden">
+    <h2>Administración de recetas</h2>
+
+    <div class="card">
+      <h3>Nueva receta</h3>
+
+      <label>Nombre</label>
+      <input id="nombre" placeholder="Nombre de la receta">
+
+      <label>Categoría</label>
+      <select id="categoria">
+        <option value="hamburger">Hamburguesas</option>
+        <option value="sandwich">Sándwiches</option>
+        <option value="beverage">Bebidas</option>
+        <option value="promotion">Promociones</option>
+        <option value="other">Otros</option>
+      </select>
+
+      <div class="grid">
+        <div>
+          <label>Rendimiento</label>
+          <input
+            id="rendimiento"
+            type="number"
+            value="1"
+            min="0.001"
+            step="0.001"
+            oninput="calcularCostoReceta()"
+          >
+        </div>
+
+        <div>
+          <label>Unidad de rendimiento</label>
+          <input
+            id="unidad"
+            value="porción"
+            oninput="calcularCostoReceta()"
+          >
+        </div>
+
+        <div>
+          <label>Precio de venta ($)</label>
+          <input
+            id="precioVenta"
+            type="number"
+            min="0"
+            step="1"
+            value="0"
+            oninput="calcularCostoReceta()"
+          >
+        </div>
+      </div>
+
+      <h3>Ingredientes</h3>
+
+      <p class="muted">
+        Selecciona materias primas registradas e indica la cantidad
+        utilizada en su unidad base.
+      </p>
+
+      <div id="ingredientesEditor"></div>
+
+      <button class="secundario" onclick="agregarIngrediente()">
+        Añadir ingrediente
+      </button>
+
+      <div class="dato">
+        <strong>Costeo estimado</strong>
+        <div id="resumenCosto">
+          Agrega ingredientes para calcular.
+        </div>
+      </div>
+
+      <label>Preparación</label>
+      <textarea id="preparacion" rows="5"></textarea>
+
+      <label>Conservación</label>
+      <textarea id="conservacion"></textarea>
+
+      <label>Porcionado</label>
+      <textarea id="porcionado"></textarea>
+
+      <label>Observaciones</label>
+      <textarea id="observaciones"></textarea>
+
+      <button onclick="guardarReceta()">Guardar receta e ingredientes</button>
+
+      <p id="resultado" class="resultado"></p>
+    </div>
+  </section>
 </section>
 
-<section id="panel-recetas" class="hidden">
-<h2>Administración de recetas</h2>
-
-<div class="card">
-<h3>Nueva receta</h3>
-
-<label>Nombre</label>
-<input id="nombre" placeholder="Nombre de la receta">
-
-<label>Categoría</label>
-<select id="categoria">
-<option value="hamburger">Hamburguesas</option>
-<option value="sandwich">Sándwiches</option>
-<option value="beverage">Bebidas</option>
-<option value="promotion">Promociones</option>
-<option value="other">Otros</option>
-</select>
-
-<div class="grid">
-<div>
-<label>Rendimiento</label>
-<input id="rendimiento" type="number" value="1" min="0.001" step="0.001" oninput="calcularCostoReceta()">
-</div>
-<div>
-<label>Unidad de rendimiento</label>
-<input id="unidad" value="porción" oninput="calcularCostoReceta()">
-</div>
-<div>
-<label>Precio de venta ($)</label>
-<input id="precioVenta" type="number" min="0" step="1" value="0" oninput="calcularCostoReceta()">
-</div>
-</div>
-
-<h3>Ingredientes</h3>
-<p class="muted">Selecciona materias primas registradas e indica la cantidad utilizada en su unidad base.</p>
-
-<div id="ingredientesEditor"></div>
-<button class="secundario" onclick="agregarIngrediente()">Añadir ingrediente</button>
-
-<div class="dato">
-<strong>Costeo estimado</strong>
-<div id="resumenCosto">Agrega ingredientes para calcular.</div>
-</div>
-
-<label>Preparación</label>
-<textarea id="preparacion" rows="5"></textarea>
-
-<label>Conservación</label>
-<textarea id="conservacion"></textarea>
-
-<label>Porcionado</label>
-<textarea id="porcionado"></textarea>
-
-<label>Observaciones</label>
-<textarea id="observaciones"></textarea>
-
-<button onclick="guardarReceta()">Guardar receta e ingredientes</button>
-<p id="resultado" class="resultado"></p>
-</div>
-</section>
-</section>
 </main>
 
 <script>
@@ -220,632 +409,788 @@ h2{margin-top:28px}
 // CONEXIÓN CON SUPABASE
 // ======================================
 
-const URL_SUPABASE="https://vqoetytmercuihnvbkkh.supabase.co";
-const CLAVE_PUBLICA="sb_publishable_J37YZqRLGBUw3PHq3aFJ_A_VmWEdyA8";
+const URL_SUPABASE = "https://vqoetytmercuihnvbkkh.supabase.co";
+const CLAVE_PUBLICA = "sb_publishable_J37YZqRLGBUw3PHq3aFJ_A_VmWEdyA8";
 
-const cliente=supabase.createClient(URL_SUPABASE,CLAVE_PUBLICA);
+const cliente = supabase.createClient(URL_SUPABASE, CLAVE_PUBLICA);
 
-let recetasActuales=[];
-let materiasActuales=[];
-let ingredientesSeleccionados=[];
+let recetasActuales = [];
+let materiasActuales = [];
+let ingredientesSeleccionados = [];
 
-const formatoMoneda=n=>new Intl.NumberFormat(
-'es-CL',
-{style:'currency',currency:'CLP',maximumFractionDigits:2}
-).format(Number(n)||0);
+const formatoMoneda = n =>
+  new Intl.NumberFormat(
+    'es-CL',
+    {
+      style: 'currency',
+      currency: 'CLP',
+      maximumFractionDigits: 2
+    }
+  ).format(Number(n) || 0);
 
-function escapar(v){
-const d=document.createElement('div');
-d.textContent=v??'';
-return d.innerHTML;
+function escapar(v) {
+  const d = document.createElement('div');
+  d.textContent = v ?? '';
+  return d.innerHTML;
+}
+
+// ======================================
+// TRADUCCIÓN DE CATEGORÍAS
+// ======================================
+
+function nombreCategoria(categoria) {
+  const categorias = {
+    hamburger: 'Hamburguesas',
+    sandwich: 'Sándwiches',
+    beverage: 'Bebidas',
+    promotion: 'Promociones',
+    other: 'Otros'
+  };
+
+  return categorias[categoria] || categoria || 'Sin categoría';
 }
 
 // ======================================
 // NAVEGACIÓN
 // ======================================
 
-function mostrarPanel(id){
+function mostrarPanel(id) {
+  document.getElementById('panel-materias').classList.toggle(
+    'hidden',
+    id !== 'panel-materias'
+  );
 
-document.getElementById('panel-materias').classList.toggle(
-'hidden',id!=='panel-materias'
-);
+  document.getElementById('panel-recetas').classList.toggle(
+    'hidden',
+    id !== 'panel-recetas'
+  );
 
-document.getElementById('panel-recetas').classList.toggle(
-'hidden',id!=='panel-recetas'
-);
+  if (id === 'panel-materias') cargarMaterias();
 
-if(id==='panel-materias') cargarMaterias();
-
-if(id==='panel-recetas'){
-cargarMateriasParaRecetas();
-agregarIngredienteSiVacio();
+  if (id === 'panel-recetas') {
+    cargarMateriasParaRecetas();
+    agregarIngredienteSiVacio();
+  }
 }
 
-}
-
-function agregarIngredienteSiVacio(){
-if(!ingredientesSeleccionados.length) agregarIngrediente();
+function agregarIngredienteSiVacio() {
+  if (!ingredientesSeleccionados.length) agregarIngrediente();
 }
 
 // ======================================
 // RECETARIO PÚBLICO
 // ======================================
 
-async function mostrarRecetas(){
+async function mostrarRecetas() {
+  const cont = document.getElementById('recetas');
+  const q = (document.getElementById('buscar').value || '').toLowerCase();
 
-const cont=document.getElementById('recetas');
-const q=(document.getElementById('buscar').value||'').toLowerCase();
+  const { data, error } = await cliente.rpc('consultar_recetario_publico');
 
-const {data,error}=await cliente.rpc('consultar_recetario_publico');
+  if (error) {
+    cont.textContent = 'No se pudieron cargar las recetas.';
+    console.error(error);
+    return;
+  }
 
-if(error){
-cont.textContent='No se pudieron cargar las recetas.';
-console.error(error);
-return;
+  recetasActuales = data || [];
+
+  const filtradas = recetasActuales.filter(r =>
+    (r.nombre || '').toLowerCase().includes(q) ||
+    nombreCategoria(r.categoria).toLowerCase().includes(q)
+  );
+
+  cont.innerHTML = filtradas.length
+    ? filtradas.map(r => `
+      <div class="card">
+        <h3>${escapar(r.nombre)}</h3>
+        <p class="muted">${escapar(nombreCategoria(r.categoria))}</p>
+        <button onclick="verReceta('${r.id}')">Ver receta</button>
+        <div id="detalle-${r.id}" class="hidden"></div>
+      </div>
+    `).join('')
+    : '<p>No hay recetas disponibles.</p>';
 }
 
-recetasActuales=data||[];
+function verReceta(id) {
+  const r = recetasActuales.find(x => x.id === id);
+  if (!r) return;
 
-const filtradas=recetasActuales.filter(r=>
-(r.nombre||'').toLowerCase().includes(q)||
-(r.categoria||'').toLowerCase().includes(q)
-);
+  const d = document.getElementById('detalle-' + id);
+  d.classList.toggle('hidden');
 
-cont.innerHTML=filtradas.length
-?filtradas.map(r=>`
-<div class="card">
-<h3>${escapar(r.nombre)}</h3>
-<p class="muted">${escapar(r.categoria)}</p>
-<button onclick="verReceta('${r.id}')">Ver receta</button>
-<div id="detalle-${r.id}" class="hidden"></div>
-</div>
-`).join('')
-:'<p>No hay recetas disponibles.</p>';
+  d.innerHTML = `
+    <h4>Ingredientes</h4>
+    ${(r.ingredientes || []).map(i => `
+      <p>
+        ${escapar(i.nombre)}:
+        ${escapar(i.cantidad)}
+        ${escapar(i.unidad)}
+      </p>
+    `).join('') || '<p>Ingredientes pendientes de registrar.</p>'}
 
-}
+    <h4>Preparación</h4>
+    <p>${escapar(r.preparacion)}</p>
 
-function verReceta(id){
+    <h4>Rendimiento</h4>
+    <p>${escapar(r.rendimiento)} ${escapar(r.unidad)}</p>
 
-const r=recetasActuales.find(x=>x.id===id);
-if(!r)return;
+    <h4>Conservación</h4>
+    <p>${escapar(r.conservacion)}</p>
 
-const d=document.getElementById('detalle-'+id);
-d.classList.toggle('hidden');
+    <h4>Porcionado</h4>
+    <p>${escapar(r.porcionado)}</p>
 
-d.innerHTML=`
-<h4>Ingredientes</h4>
-${(r.ingredientes||[]).map(i=>`
-<p>${escapar(i.nombre)}: ${escapar(i.cantidad)} ${escapar(i.unidad)}</p>
-`).join('')||'<p>Ingredientes pendientes de registrar.</p>'}
-
-<h4>Preparación</h4>
-<p>${escapar(r.preparacion)}</p>
-
-<h4>Rendimiento</h4>
-<p>${escapar(r.rendimiento)} ${escapar(r.unidad)}</p>
-
-<h4>Conservación</h4>
-<p>${escapar(r.conservacion)}</p>
-
-<h4>Porcionado</h4>
-<p>${escapar(r.porcionado)}</p>
-
-<h4>Observaciones</h4>
-<p>${escapar(r.observaciones)}</p>
-`;
-
+    <h4>Observaciones</h4>
+    <p>${escapar(r.observaciones)}</p>
+  `;
 }
 
 // ======================================
 // ACCESO ADMINISTRATIVO
 // ======================================
 
-function mostrarLogin(){
-document.getElementById('inicio').classList.add('hidden');
-document.getElementById('login').classList.remove('hidden');
+function mostrarLogin() {
+  document.getElementById('inicio').classList.add('hidden');
+  document.getElementById('login').classList.remove('hidden');
 }
 
-function volver(){
-document.getElementById('login').classList.add('hidden');
-document.getElementById('inicio').classList.remove('hidden');
+function volver() {
+  document.getElementById('login').classList.add('hidden');
+  document.getElementById('inicio').classList.remove('hidden');
 }
 
-async function iniciarSesion(){
+async function iniciarSesion() {
+  const email = document.getElementById('correo').value.trim();
+  const password = document.getElementById('clave').value;
+  const m = document.getElementById('mensaje');
 
-const email=document.getElementById('correo').value.trim();
-const password=document.getElementById('clave').value;
-const m=document.getElementById('mensaje');
+  m.textContent = 'Verificando acceso...';
 
-m.textContent='Verificando acceso...';
+  const { data, error } = await cliente.auth.signInWithPassword({
+    email,
+    password
+  });
 
-const {data,error}=await cliente.auth.signInWithPassword({
-email,password
-});
+  if (error) {
+    m.textContent = 'No se pudo iniciar sesión: ' + error.message;
+    console.error(error);
+    return;
+  }
 
-if(error){
-m.textContent='No se pudo iniciar sesión: '+error.message;
-console.error(error);
-return;
+  const { data: perfil, error: pe } = await cliente
+    .from('admin_profiles')
+    .select('role,active')
+    .eq('user_id', data.user.id)
+    .maybeSingle();
+
+  if (pe || !perfil || !perfil.active) {
+    await cliente.auth.signOut();
+    m.textContent = 'Este usuario no tiene permisos administrativos.';
+    console.error(pe);
+    return;
+  }
+
+  document.getElementById('login').classList.add('hidden');
+  document.getElementById('admin').classList.remove('hidden');
+
+  mostrarPanel('panel-materias');
 }
 
-const {data:perfil,error:pe}=await cliente
-.from('admin_profiles')
-.select('role,active')
-.eq('user_id',data.user.id)
-.maybeSingle();
+async function cerrarSesion() {
+  await cliente.auth.signOut();
 
-if(pe||!perfil||!perfil.active){
-await cliente.auth.signOut();
-m.textContent='Este usuario no tiene permisos administrativos.';
-console.error(pe);
-return;
-}
-
-document.getElementById('login').classList.add('hidden');
-document.getElementById('admin').classList.remove('hidden');
-
-mostrarPanel('panel-materias');
-
-}
-
-async function cerrarSesion(){
-await cliente.auth.signOut();
-document.getElementById('admin').classList.add('hidden');
-document.getElementById('inicio').classList.remove('hidden');
+  document.getElementById('admin').classList.add('hidden');
+  document.getElementById('inicio').classList.remove('hidden');
 }
 
 // ======================================
 // CÁLCULOS DE MATERIAS PRIMAS
 // ======================================
 
-function actualizarUnidadBase(){
+function actualizarUnidadBase() {
+  const compra = document.getElementById('unidadCompra').value;
+  const base = document.getElementById('unidadBase');
 
-const compra=document.getElementById('unidadCompra').value;
-const base=document.getElementById('unidadBase');
+  if (compra === 'kg' || compra === 'g') base.value = 'g';
+  else if (compra === 'l' || compra === 'ml') base.value = 'ml';
+  else base.value = 'un';
 
-if(compra==='kg'||compra==='g') base.value='g';
-else if(compra==='l'||compra==='ml') base.value='ml';
-else base.value='un';
-
-calcularMateria();
-
+  calcularMateria();
 }
 
-function datosCalculo(){
+function datosCalculo() {
+  const total = Number(document.getElementById('precioFinal').value);
+  const iva = Number(document.getElementById('iva').value);
+  const rec = document.getElementById('ivaRecuperable').value === 'true';
+  const cant = Number(document.getElementById('cantidadCompra').value);
+  const u = document.getElementById('unidadCompra').value;
+  const b = document.getElementById('unidadBase').value;
 
-const total=Number(document.getElementById('precioFinal').value);
-const iva=Number(document.getElementById('iva').value);
-const rec=document.getElementById('ivaRecuperable').value==='true';
-const cant=Number(document.getElementById('cantidadCompra').value);
-const u=document.getElementById('unidadCompra').value;
-const b=document.getElementById('unidadBase').value;
+  let baseCant = cant;
 
-let baseCant=cant;
+  if (u === 'kg' && b === 'g') baseCant = cant * 1000;
+  else if (u === 'l' && b === 'ml') baseCant = cant * 1000;
+  else if (u !== b) {
+    return { error: 'Las unidades de compra y base no son compatibles.' };
+  }
 
-if(u==='kg'&&b==='g') baseCant=cant*1000;
-else if(u==='l'&&b==='ml') baseCant=cant*1000;
-else if(u!==b) return {error:'Las unidades de compra y base no son compatibles.'};
+  if (!(total >= 0) || !(cant > 0) || !(iva >= 0) || iva > 100) {
+    return { error: 'Ingresa un precio, IVA y cantidad válidos.' };
+  }
 
-if(!(total>=0)||!(cant>0)||!(iva>=0)||iva>100){
-return {error:'Ingresa un precio, IVA y cantidad válidos.'};
+  const neto = total / (1 + iva / 100);
+  const impuesto = total - neto;
+  const costoBase = (rec ? neto : total) / baseCant;
+
+  return {
+    total,
+    iva,
+    rec,
+    cant,
+    u,
+    b,
+    baseCant,
+    neto,
+    impuesto,
+    costoBase
+  };
 }
 
-const neto=total/(1+iva/100);
-const impuesto=total-neto;
-const costoBase=(rec?neto:total)/baseCant;
+function calcularMateria() {
+  const d = datosCalculo();
+  const el = document.getElementById('detalleCalculo');
 
-return {
-total,iva,rec,cant,u,b,baseCant,neto,impuesto,costoBase
-};
+  if (d.error) {
+    el.textContent = d.error;
+    return;
+  }
 
-}
-
-function calcularMateria(){
-
-const d=datosCalculo();
-const el=document.getElementById('detalleCalculo');
-
-if(d.error){
-el.textContent=d.error;
-return;
-}
-
-el.innerHTML=`
-Neto: <b>${formatoMoneda(d.neto)}</b><br>
-IVA: <b>${formatoMoneda(d.impuesto)}</b><br>
-Total factura: <b>${formatoMoneda(d.total)}</b><br>
-Cantidad base: <b>${d.baseCant.toLocaleString('es-CL')} ${d.b}</b><br>
-Costo por ${d.b}: <b>${formatoMoneda(d.costoBase)}</b>
-`;
-
+  el.innerHTML = `
+    Neto: <b>${formatoMoneda(d.neto)}</b><br>
+    IVA: <b>${formatoMoneda(d.impuesto)}</b><br>
+    Total factura: <b>${formatoMoneda(d.total)}</b><br>
+    Cantidad base: <b>${d.baseCant.toLocaleString('es-CL')} ${d.b}</b><br>
+    Costo por ${d.b}: <b>${formatoMoneda(d.costoBase)}</b>
+  `;
 }
 
 // ======================================
 // GUARDAR MATERIAS PRIMAS
 // ======================================
 
-async function guardarMateriaPrima(){
+async function guardarMateriaPrima() {
+  const out = document.getElementById('resultadoMateria');
+  const nombre = document.getElementById('materiaNombre').value.trim();
+  const d = datosCalculo();
+  const id = document.getElementById('materiaId').value;
 
-const out=document.getElementById('resultadoMateria');
-const nombre=document.getElementById('materiaNombre').value.trim();
-const d=datosCalculo();
-const id=document.getElementById('materiaId').value;
+  out.textContent = 'Guardando...';
 
-out.textContent='Guardando...';
+  if (!nombre) {
+    out.textContent = 'Ingresa el nombre de la materia prima.';
+    return;
+  }
 
-if(!nombre){
-out.textContent='Ingresa el nombre de la materia prima.';
-return;
+  if (d.error) {
+    out.textContent = d.error;
+    return;
+  }
+
+  const payload = {
+    name: nombre,
+    item_type: document.getElementById('materiaTipo').value,
+    unit: d.b,
+    minimum_stock: Number(document.getElementById('stockMinimo').value) || 0,
+    last_unit_cost: d.costoBase,
+    active: true,
+    notes: document.getElementById('materiaNotas').value,
+    purchase_price_final: d.total,
+    vat_rate: d.iva,
+    vat_recoverable: d.rec,
+    purchase_quantity: d.cant,
+    purchase_unit: d.u,
+    base_unit: d.b,
+    base_quantity: d.baseCant,
+    cost_per_base_unit: d.costoBase
+  };
+
+  let q = id
+    ? cliente.from('inventory_items').update(payload).eq('id', id)
+    : cliente.from('inventory_items').insert(payload);
+
+  const { error } = await q.select().maybeSingle();
+
+  if (error) {
+    out.textContent =
+      'Error al guardar: ' + error.message +
+      ' | Código: ' + (error.code || '');
+
+    console.error(error);
+    return;
+  }
+
+  out.textContent = 'Materia prima guardada correctamente.';
+
+  limpiarMateria(false);
+  await cargarMaterias();
+  await cargarMateriasParaRecetas();
 }
 
-if(d.error){
-out.textContent=d.error;
-return;
+function limpiarMateria(limpiarMensaje = true) {
+  [
+    'materiaId',
+    'materiaNombre',
+    'precioFinal',
+    'cantidadCompra',
+    'materiaNotas'
+  ].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+
+  document.getElementById('materiaTipo').value = 'raw_material';
+  document.getElementById('iva').value = '19';
+  document.getElementById('ivaRecuperable').value = 'true';
+  document.getElementById('unidadCompra').value = 'kg';
+  document.getElementById('unidadBase').value = 'g';
+  document.getElementById('stockMinimo').value = '0';
+
+  document.getElementById('tituloMateria').textContent =
+    'Registrar materia prima';
+
+  document.getElementById('detalleCalculo').textContent =
+    'Ingresa precio y cantidad para calcular.';
+
+  if (limpiarMensaje) {
+    document.getElementById('resultadoMateria').textContent = '';
+  }
 }
 
-const payload={
-name:nombre,
-item_type:document.getElementById('materiaTipo').value,
-unit:d.b,
-minimum_stock:Number(document.getElementById('stockMinimo').value)||0,
-last_unit_cost:d.costoBase,
-active:true,
-notes:document.getElementById('materiaNotas').value,
-purchase_price_final:d.total,
-vat_rate:d.iva,
-vat_recoverable:d.rec,
-purchase_quantity:d.cant,
-purchase_unit:d.u,
-base_unit:d.b,
-base_quantity:d.baseCant,
-cost_per_base_unit:d.costoBase
-};
+async function cargarMaterias() {
+  const cont = document.getElementById('listaMaterias');
+  cont.textContent = 'Cargando...';
 
-let q=id
-?cliente.from('inventory_items').update(payload).eq('id',id)
-:cliente.from('inventory_items').insert(payload);
+  const { data, error } = await cliente
+    .from('inventory_items')
+    .select(`
+      id,name,item_type,unit,last_unit_cost,minimum_stock,
+      purchase_price_final,vat_rate,vat_recoverable,
+      purchase_quantity,purchase_unit,base_quantity,
+      base_unit,cost_per_base_unit,notes,active
+    `)
+    .eq('active', true)
+    .order('name');
 
-const {data,error}=await q.select().maybeSingle();
+  if (error) {
+    cont.textContent = 'Error al cargar materias primas: ' + error.message;
+    console.error(error);
+    return;
+  }
 
-if(error){
-out.textContent='Error al guardar: '+error.message+' | Código: '+(error.code||'');
-console.error(error);
-return;
+  materiasActuales = data || [];
+  filtrarMaterias();
 }
 
-out.textContent='Materia prima guardada correctamente.';
+function filtrarMaterias() {
+  const q = (
+    document.getElementById('buscarMateria').value || ''
+  ).toLowerCase();
 
-limpiarMateria(false);
-await cargarMaterias();
-await cargarMateriasParaRecetas();
+  const arr = materiasActuales.filter(x =>
+    x.name.toLowerCase().includes(q)
+  );
 
+  document.getElementById('listaMaterias').innerHTML = arr.length
+    ? arr.map(x => `
+      <div class="card">
+        <strong>${escapar(x.name)}</strong>
+
+        <p>
+          Unidad base: ${escapar(x.base_unit || x.unit)}
+          · Costo: ${formatoMoneda(
+            x.cost_per_base_unit ?? x.last_unit_cost
+          )} por unidad
+        </p>
+
+        <p class="muted">
+          Compra: ${x.purchase_quantity ?? '—'}
+          ${escapar(x.purchase_unit || '')}
+          · IVA: ${x.vat_rate ?? 19}%
+          · ${x.vat_recoverable
+            ? 'IVA recuperable'
+            : 'IVA no recuperable'}
+        </p>
+
+        <button onclick="editarMateria('${x.id}')">Editar</button>
+
+        <button
+          class="secundario"
+          onclick="verHistorial('${x.id}')"
+        >
+          Ver historial
+        </button>
+      </div>
+    `).join('')
+    : '<p>No hay materias primas registradas.</p>';
 }
 
-function limpiarMateria(limpiarMensaje=true){
+function editarMateria(id) {
+  const x = materiasActuales.find(z => z.id === id);
+  if (!x) return;
 
-['materiaId','materiaNombre','precioFinal','cantidadCompra','materiaNotas']
-.forEach(id=>document.getElementById(id).value='');
+  document.getElementById('materiaId').value = x.id;
+  document.getElementById('materiaNombre').value = x.name;
+  document.getElementById('materiaTipo').value = x.item_type;
+  document.getElementById('precioFinal').value = x.purchase_price_final ?? '';
+  document.getElementById('iva').value = x.vat_rate ?? 19;
+  document.getElementById('ivaRecuperable').value =
+    String(x.vat_recoverable ?? true);
+  document.getElementById('cantidadCompra').value =
+    x.purchase_quantity ?? '';
+  document.getElementById('unidadCompra').value =
+    x.purchase_unit ?? 'kg';
+  document.getElementById('unidadBase').value =
+    x.base_unit ?? 'g';
+  document.getElementById('stockMinimo').value =
+    x.minimum_stock ?? 0;
+  document.getElementById('materiaNotas').value =
+    x.notes ?? '';
 
-document.getElementById('materiaTipo').value='raw_material';
-document.getElementById('iva').value='19';
-document.getElementById('ivaRecuperable').value='true';
-document.getElementById('unidadCompra').value='kg';
-document.getElementById('unidadBase').value='g';
-document.getElementById('stockMinimo').value='0';
-document.getElementById('tituloMateria').textContent='Registrar materia prima';
-document.getElementById('detalleCalculo').textContent='Ingresa precio y cantidad para calcular.';
+  document.getElementById('tituloMateria').textContent =
+    'Editar materia prima';
 
-if(limpiarMensaje) document.getElementById('resultadoMateria').textContent='';
-
+  calcularMateria();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-async function cargarMaterias(){
+async function verHistorial(id) {
+  const { data, error } = await cliente
+    .from('inventory_item_cost_history')
+    .select(`
+      purchase_price_final,net_total,vat_amount,vat_rate,
+      vat_recoverable,purchase_quantity,purchase_unit,
+      base_quantity,base_unit,cost_per_base_unit,created_at
+    `)
+    .eq('item_id', id)
+    .order('created_at', { ascending: false });
 
-const cont=document.getElementById('listaMaterias');
-cont.textContent='Cargando...';
+  if (error) {
+    alert('No se pudo cargar el historial: ' + error.message);
+    return;
+  }
 
-const {data,error}=await cliente
-.from('inventory_items')
-.select('id,name,item_type,unit,last_unit_cost,minimum_stock,purchase_price_final,vat_rate,vat_recoverable,purchase_quantity,purchase_unit,base_quantity,base_unit,cost_per_base_unit,notes,active')
-.eq('active',true)
-.order('name');
-
-if(error){
-cont.textContent='Error al cargar materias primas: '+error.message;
-console.error(error);
-return;
-}
-
-materiasActuales=data||[];
-filtrarMaterias();
-
-}
-
-function filtrarMaterias(){
-
-const q=(document.getElementById('buscarMateria').value||'').toLowerCase();
-
-const arr=materiasActuales.filter(x=>
-x.name.toLowerCase().includes(q)
-);
-
-document.getElementById('listaMaterias').innerHTML=arr.length
-?arr.map(x=>`
-<div class="card">
-<strong>${escapar(x.name)}</strong>
-<p>Unidad base: ${escapar(x.base_unit||x.unit)} · Costo: ${formatoMoneda(x.cost_per_base_unit??x.last_unit_cost)} por unidad</p>
-<p class="muted">
-Compra: ${x.purchase_quantity??'—'} ${escapar(x.purchase_unit||'')} ·
-IVA: ${x.vat_rate??19}% ·
-${x.vat_recoverable?'IVA recuperable':'IVA no recuperable'}
-</p>
-<button onclick="editarMateria('${x.id}')">Editar</button>
-<button class="secundario" onclick="verHistorial('${x.id}')">Ver historial</button>
-</div>
-`).join('')
-:'<p>No hay materias primas registradas.</p>';
-
-}
-
-function editarMateria(id){
-
-const x=materiasActuales.find(z=>z.id===id);
-if(!x)return;
-
-document.getElementById('materiaId').value=x.id;
-document.getElementById('materiaNombre').value=x.name;
-document.getElementById('materiaTipo').value=x.item_type;
-document.getElementById('precioFinal').value=x.purchase_price_final??'';
-document.getElementById('iva').value=x.vat_rate??19;
-document.getElementById('ivaRecuperable').value=String(x.vat_recoverable??true);
-document.getElementById('cantidadCompra').value=x.purchase_quantity??'';
-document.getElementById('unidadCompra').value=x.purchase_unit??'kg';
-document.getElementById('unidadBase').value=x.base_unit??'g';
-document.getElementById('stockMinimo').value=x.minimum_stock??0;
-document.getElementById('materiaNotas').value=x.notes??'';
-document.getElementById('tituloMateria').textContent='Editar materia prima';
-
-calcularMateria();
-window.scrollTo({top:0,behavior:'smooth'});
-
-}
-
-async function verHistorial(id){
-
-const {data,error}=await cliente
-.from('inventory_item_cost_history')
-.select('purchase_price_final,net_total,vat_amount,vat_rate,vat_recoverable,purchase_quantity,purchase_unit,base_quantity,base_unit,cost_per_base_unit,created_at')
-.eq('item_id',id)
-.order('created_at',{ascending:false});
-
-if(error){
-alert('No se pudo cargar el historial: '+error.message);
-return;
-}
-
-alert(data.length
-?data.map(x=>
-`${new Date(x.created_at).toLocaleString('es-CL')} · ${formatoMoneda(x.cost_per_base_unit)} / ${x.base_unit} · Total ${formatoMoneda(x.purchase_price_final)}`
-).join('\n')
-:'Todavía no hay historial de costos para esta materia prima.');
-
+  alert(data.length
+    ? data.map(x =>
+      `${new Date(x.created_at).toLocaleString('es-CL')} · ` +
+      `${formatoMoneda(x.cost_per_base_unit)} / ${x.base_unit} · ` +
+      `Total ${formatoMoneda(x.purchase_price_final)}`
+    ).join('\n')
+    : 'Todavía no hay historial de costos para esta materia prima.'
+  );
 }
 
 // ======================================
 // INGREDIENTES Y COSTEO DE RECETAS
 // ======================================
 
-async function cargarMateriasParaRecetas(){
+async function cargarMateriasParaRecetas() {
+  const { data, error } = await cliente
+    .from('inventory_items')
+    .select(`
+      id,name,base_unit,unit,cost_per_base_unit,last_unit_cost
+    `)
+    .eq('active', true)
+    .order('name');
 
-const {data,error}=await cliente
-.from('inventory_items')
-.select('id,name,base_unit,unit,cost_per_base_unit,last_unit_cost')
-.eq('active',true)
-.order('name');
+  if (error) {
+    console.error(error);
+    return;
+  }
 
-if(error){
-console.error(error);
-return;
+  materiasActuales = data || [];
+  actualizarSelectoresIngredientes();
 }
 
-materiasActuales=data||[];
-actualizarSelectoresIngredientes();
+function agregarIngrediente() {
+  ingredientesSeleccionados.push({
+    id: '',
+    cantidad: 0
+  });
 
+  dibujarIngredientes();
 }
 
-function agregarIngrediente(){
-ingredientesSeleccionados.push({id:'',cantidad:0});
-dibujarIngredientes();
+function quitarIngrediente(i) {
+  ingredientesSeleccionados.splice(i, 1);
+  dibujarIngredientes();
+  calcularCostoReceta();
 }
 
-function quitarIngrediente(i){
-ingredientesSeleccionados.splice(i,1);
-dibujarIngredientes();
-calcularCostoReceta();
+function actualizarSelectoresIngredientes() {
+  dibujarIngredientes();
 }
 
-function actualizarSelectoresIngredientes(){
-dibujarIngredientes();
+function dibujarIngredientes() {
+  const cont = document.getElementById('ingredientesEditor');
+  if (!cont) return;
+
+  cont.innerHTML = ingredientesSeleccionados.map((v, i) => {
+    const materia = materiasActuales.find(m => m.id === v.id);
+
+    return `
+      <div class="fila-ingrediente">
+
+        <div class="nombre-ingrediente">
+          <label>Materia prima</label>
+
+          <select onchange="cambiarIngrediente(${i},this.value)">
+            <option value="">Seleccionar...</option>
+
+            ${materiasActuales.map(m => `
+              <option
+                value="${m.id}"
+                ${m.id === v.id ? 'selected' : ''}
+              >
+                ${escapar(m.name)}
+              </option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div>
+          <label>Cantidad</label>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value="${v.cantidad || ''}"
+            oninput="cambiarCantidad(${i},this.value)"
+          >
+        </div>
+
+        <div>
+          <label>Unidad</label>
+          <input
+            disabled
+            value="${escapar(
+              materia?.base_unit || materia?.unit || '—'
+            )}"
+          >
+        </div>
+
+        <button
+          class="secundario"
+          onclick="quitarIngrediente(${i})"
+        >
+          Quitar
+        </button>
+
+      </div>
+    `;
+  }).join('');
 }
 
-function dibujarIngredientes(){
-
-const cont=document.getElementById('ingredientesEditor');
-if(!cont)return;
-
-cont.innerHTML=ingredientesSeleccionados.map((v,i)=>`
-<div class="fila-ingrediente">
-
-<div class="nombre-ingrediente">
-<label>Materia prima</label>
-<select onchange="cambiarIngrediente(${i},this.value)">
-<option value="">Seleccionar...</option>
-${materiasActuales.map(m=>`
-<option value="${m.id}" ${m.id===v.id?'selected':''}>${escapar(m.name)}</option>
-`).join('')}
-</select>
-</div>
-
-<div>
-<label>Cantidad</label>
-<input type="number" min="0" step="any" value="${v.cantidad||''}" oninput="cambiarCantidad(${i},this.value)">
-</div>
-
-<div>
-<label>Unidad</label>
-<input disabled value="${escapar((materiasActuales.find(m=>m.id===v.id)||{}).base_unit||(materiasActuales.find(m=>m.id===v.id)||{}).unit||'—')}">
-</div>
-
-<button class="secundario" onclick="quitarIngrediente(${i})">Quitar</button>
-
-</div>
-`).join('');
-
+function cambiarIngrediente(i, id) {
+  ingredientesSeleccionados[i].id = id;
+  dibujarIngredientes();
+  calcularCostoReceta();
 }
 
-function cambiarIngrediente(i,id){
-ingredientesSeleccionados[i].id=id;
-dibujarIngredientes();
-calcularCostoReceta();
+function cambiarCantidad(i, v) {
+  ingredientesSeleccionados[i].cantidad = Number(v);
+  calcularCostoReceta();
 }
 
-function cambiarCantidad(i,v){
-ingredientesSeleccionados[i].cantidad=Number(v);
-calcularCostoReceta();
+function costoIngredientes() {
+  return ingredientesSeleccionados.reduce((s, x) => {
+    const m = materiasActuales.find(z => z.id === x.id);
+
+    return s + (
+      m
+        ? (Number(
+            m.cost_per_base_unit ?? m.last_unit_cost
+          ) || 0) * (Number(x.cantidad) || 0)
+        : 0
+    );
+  }, 0);
 }
 
-function costoIngredientes(){
+function calcularCostoReceta() {
+  const total = costoIngredientes();
 
-return ingredientesSeleccionados.reduce((s,x)=>{
+  const rend =
+    Number(document.getElementById('rendimiento').value) || 1;
 
-const m=materiasActuales.find(z=>z.id===x.id);
+  const precio =
+    Number(document.getElementById('precioVenta').value) || 0;
 
-return s+(m?
-(Number(m.cost_per_base_unit??m.last_unit_cost)||0)*
-(Number(x.cantidad)||0)
-:0);
+  const costoPorUnidad = total / rend;
+  const margen = precio - costoPorUnidad;
+  const foodCost = precio > 0
+    ? costoPorUnidad / precio * 100
+    : null;
 
-},0);
+  document.getElementById('resumenCosto').innerHTML = `
+    Costo total: <b>${formatoMoneda(total)}</b><br>
 
-}
+    Costo por ${
+      escapar(document.getElementById('unidad').value || 'porción')
+    }:
+    <b>${formatoMoneda(costoPorUnidad)}</b><br>
 
-function calcularCostoReceta(){
+    Precio de venta: <b>${formatoMoneda(precio)}</b><br>
 
-const total=costoIngredientes();
-const rend=Number(document.getElementById('rendimiento').value)||1;
-const precio=Number(document.getElementById('precioVenta').value)||0;
+    Margen bruto:
+    <b>${formatoMoneda(margen)}</b><br>
 
-document.getElementById('resumenCosto').innerHTML=`
-Costo total: <b>${formatoMoneda(total)}</b><br>
-Costo por ${escapar(document.getElementById('unidad').value||'porción')}:
-<b>${formatoMoneda(total/rend)}</b><br>
-Precio de venta: <b>${formatoMoneda(precio)}</b><br>
-Food cost:
-<b>${precio>0?((total/rend)/precio*100).toFixed(2)+'%':'Ingresa precio de venta'}</b>
-`;
+    Margen bruto porcentual:
+    <b>${precio > 0
+      ? (margen / precio * 100).toFixed(2) + '%'
+      : 'Ingresa precio de venta'}</b><br>
 
+    Food Cost:
+    <b>${foodCost !== null
+      ? foodCost.toFixed(2) + '%'
+      : 'Ingresa precio de venta'}</b>
+  `;
 }
 
 // ======================================
 // GUARDAR RECETA E INGREDIENTES
 // ======================================
 
-async function guardarReceta(){
+async function guardarReceta() {
+  const out = document.getElementById('resultado');
+  out.textContent = 'Guardando receta...';
 
-const out=document.getElementById('resultado');
-out.textContent='Guardando receta...';
+  const nombre = document.getElementById('nombre').value.trim();
+  const rend = Number(document.getElementById('rendimiento').value);
+  const precio = Number(document.getElementById('precioVenta').value) || 0;
 
-const nombre=document.getElementById('nombre').value.trim();
-const rend=Number(document.getElementById('rendimiento').value);
-const precio=Number(document.getElementById('precioVenta').value)||0;
+  const validos = ingredientesSeleccionados.filter(
+    x => x.id && x.cantidad > 0
+  );
 
-const validos=ingredientesSeleccionados.filter(x=>x.id&&x.cantidad>0);
+  if (!nombre || !(rend > 0)) {
+    out.textContent =
+      'Completa el nombre y un rendimiento válido.';
+    return;
+  }
 
-if(!nombre||!(rend>0)){
-out.textContent='Completa el nombre y un rendimiento válido.';
-return;
-}
+  if (ingredientesSeleccionados.some(
+    x => x.id && !(x.cantidad > 0)
+  )) {
+    out.textContent =
+      'Revisa las cantidades de los ingredientes.';
+    return;
+  }
 
-if(ingredientesSeleccionados.some(x=>x.id&&!(x.cantidad>0))){
-out.textContent='Revisa las cantidades de los ingredientes.';
-return;
-}
+  if (!validos.length) {
+    out.textContent =
+      'Agrega al menos un ingrediente con cantidad válida.';
+    return;
+  }
 
-const {data:receta,error}=await cliente
-.from('recipes')
-.insert({
-name:nombre,
-category:document.getElementById('categoria').value,
-yield_quantity:rend,
-yield_unit:document.getElementById('unidad').value.trim()||'porción',
-sale_price:precio,
-preparation:document.getElementById('preparacion').value,
-storage_instructions:document.getElementById('conservacion').value,
-portion_notes:document.getElementById('porcionado').value,
-notes:document.getElementById('observaciones').value
-})
-.select()
-.single();
+  const { data: receta, error } = await cliente
+    .from('recipes')
+    .insert({
+      name: nombre,
+      category: document.getElementById('categoria').value,
+      yield_quantity: rend,
+      yield_unit:
+        document.getElementById('unidad').value.trim() || 'porción',
+      sale_price: precio,
+      preparation: document.getElementById('preparacion').value,
+      storage_instructions:
+        document.getElementById('conservacion').value,
+      portion_notes:
+        document.getElementById('porcionado').value,
+      notes:
+        document.getElementById('observaciones').value
+    })
+    .select()
+    .single();
 
-if(error){
-out.textContent='Error al guardar receta: '+error.message+' | Código: '+(error.code||'');
-console.error(error);
-return;
-}
+  if (error) {
+    out.textContent =
+      'Error al guardar receta: ' + error.message +
+      ' | Código: ' + (error.code || '');
 
-if(validos.length){
+    console.error(error);
+    return;
+  }
 
-const filas=validos.map(x=>{
-const m=materiasActuales.find(z=>z.id===x.id);
-return {
-recipe_id:receta.id,
-item_id:x.id,
-quantity:x.cantidad,
-unit:m.base_unit||m.unit
-};
-});
+  const filas = validos.map(x => {
+    const m = materiasActuales.find(z => z.id === x.id);
 
-const {error:ie}=await cliente.from('recipe_items').insert(filas);
+    return {
+      recipe_id: receta.id,
+      item_id: x.id,
+      quantity: x.cantidad,
+      unit: m.base_unit || m.unit
+    };
+  });
 
-if(ie){
-out.textContent='La receta se guardó, pero falló el registro de ingredientes: '+ie.message+' | Código: '+(ie.code||'')+'. No vuelvas a guardar la receta; avísame para corregir los ingredientes.';
-console.error(ie);
-return;
-}
+  const { error: ie } = await cliente
+    .from('recipe_items')
+    .insert(filas);
 
-}
+  if (ie) {
+    out.textContent =
+      'La receta se guardó, pero falló el registro de ingredientes: ' +
+      ie.message +
+      '. No vuelvas a guardar la receta; avísame para corregirlo.';
 
-const total=costoIngredientes();
-const unitario=total/rend;
-const food=precio>0?unitario/precio*100:null;
+    console.error(ie);
+    return;
+  }
 
-const {error:he}=await cliente
-.from('recipe_cost_history')
-.insert({
-recipe_id:receta.id,
-calculated_cost:total,
-sale_price:precio,
-food_cost_percent:food,
-calculation_note:'Costo calculado al guardar la receta con los costos vigentes de materias primas.'
-});
+  const total = costoIngredientes();
+  const unitario = total / rend;
+  const food = precio > 0
+    ? unitario / precio * 100
+    : null;
 
-if(he)console.warn('No se pudo guardar historial de costo:',he);
+  const { error: he } = await cliente
+    .from('recipe_cost_history')
+    .insert({
+      recipe_id: receta.id,
+      calculated_cost: total,
+      sale_price: precio,
+      food_cost_percent: food,
+      calculation_note:
+        'Costo calculado al guardar la receta con los costos vigentes de materias primas.'
+    });
 
-out.textContent=`Receta e ingredientes guardados. Costo total: ${formatoMoneda(total)} · Costo por porción: ${formatoMoneda(unitario)}.`;
+  if (he) {
+    console.warn('No se pudo guardar historial de costo:', he);
+  }
 
-['nombre','preparacion','conservacion','porcionado','observaciones']
-.forEach(id=>document.getElementById(id).value='');
+  out.textContent =
+    `Receta e ingredientes guardados. ` +
+    `Costo total: ${formatoMoneda(total)} · ` +
+    `Costo por porción: ${formatoMoneda(unitario)}.`;
 
-document.getElementById('rendimiento').value='1';
-document.getElementById('unidad').value='porción';
-document.getElementById('precioVenta').value='0';
+  [
+    'nombre',
+    'preparacion',
+    'conservacion',
+    'porcionado',
+    'observaciones'
+  ].forEach(id => {
+    document.getElementById(id).value = '';
+  });
 
-ingredientesSeleccionados=[];
-dibujarIngredientes();
-calcularCostoReceta();
+  document.getElementById('rendimiento').value = '1';
+  document.getElementById('unidad').value = 'porción';
+  document.getElementById('precioVenta').value = '0';
 
-await mostrarRecetas();
+  ingredientesSeleccionados = [];
 
+  dibujarIngredientes();
+  calcularCostoReceta();
+
+  await mostrarRecetas();
 }
 
 // ======================================
