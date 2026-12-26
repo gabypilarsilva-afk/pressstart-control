@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PressStart Control</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js"></script>
 
 <style>
 :root {
@@ -247,7 +248,40 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-recetas')">Recetas</button>
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
     <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
+    <button onclick="mostrarPanel('panel-impresion')">Impresoras</button>
   </div>
+
+  <!-- IMPRESIÓN TÉRMICA -->
+  <section id="panel-impresion" class="hidden">
+    <h2>Impresión térmica</h2>
+    <div class="card">
+      <h3>Conexión con QZ Tray</h3>
+      <p class="muted">QZ Tray debe estar abierto en este computador y las impresoras deben estar instaladas en Windows.</p>
+      <p id="estadoQZ" class="resultado">Sin conectar.</p>
+      <button onclick="conectarQZ()">Conectar con QZ Tray</button>
+    </div>
+    <div class="card">
+      <h3>Prueba de impresión por área</h3>
+      <p>Envía un comprobante de prueba a una sola impresora. No genera ventas ni comandas reales.</p>
+      <div class="grid">
+        <div>
+          <label>Impresora de cocina</label>
+          <input value="COCINA" readonly>
+          <button onclick="imprimirPruebaArea('COCINA')">Imprimir prueba en cocina</button>
+        </div>
+        <div>
+          <label>Impresora de barra</label>
+          <input value="BARRA" readonly>
+          <button onclick="imprimirPruebaArea('BARRA')">Imprimir prueba en barra</button>
+        </div>
+      </div>
+      <p id="resultadoImpresion" class="resultado"></p>
+    </div>
+    <div class="card">
+      <h3>Importante</h3>
+      <p class="muted">Esta etapa solo comprueba la comunicación con las colas de Windows. La distribución automática de productos entre cocina y barra se incorporará cuando esté validada la impresión individual.</p>
+    </div>
+  </section>
 
   <!-- MATERIAS PRIMAS -->
 
@@ -641,6 +675,9 @@ function mostrarPanel(id) {
   );
   document.getElementById('panel-inventario').classList.toggle(
     'hidden', id !== 'panel-inventario'
+  );
+  document.getElementById('panel-impresion').classList.toggle(
+    'hidden', id !== 'panel-impresion'
   );
 
   if (id === 'panel-materias') cargarMaterias();
@@ -1948,6 +1985,80 @@ async function verDetalleConteo(id) {
   cont.innerHTML = `<h3>Detalle del conteo · ${escapar(areaNombre)}</h3><p><b>Fecha:</b> ${escapar(new Date(c.counted_at).toLocaleString('es-CL'))}</p><p><b>Responsable:</b> ${escapar(c.responsible_name)}</p><p><b>Observaciones:</b> ${escapar(c.notes || '—')}</p><h4>Productos</h4>${(lineas || []).map(x => { const it = items.find(z => z.id === x.item_id); return `<div class="dato"><b>${escapar(it?.name || 'Producto')}</b><br>Cantidad: ${escapar(x.quantity)} ${escapar(it?.base_unit || it?.unit || '')}<br>Lote: ${escapar(x.lot_code || '—')} · Vencimiento: ${escapar(x.expiration_date || '—')}<br>Observación: ${escapar(x.observation || '—')}</div>`; }).join('') || '<p>Sin productos registrados.</p>'}<button class="secundario" onclick="document.getElementById('detalleConteo').classList.add('hidden')">Cerrar detalle</button>`;
 }
 
+
+// ======================================
+// IMPRESIÓN TÉRMICA CON QZ TRAY
+// ======================================
+
+async function conectarQZ() {
+  const estado = document.getElementById('estadoQZ');
+  if (!window.qz) {
+    estado.textContent = 'No se encontró QZ Tray. Comprueba que esté instalado y abierto.';
+    return false;
+  }
+  try {
+    if (!qz.websocket.isActive()) {
+      await qz.websocket.connect();
+    }
+    estado.textContent = 'Conectado a QZ Tray. Listo para realizar pruebas.';
+    return true;
+  } catch (error) {
+    console.error('Error de conexión QZ Tray:', error);
+    estado.textContent = 'No se pudo conectar. Abre QZ Tray y vuelve a intentar. ' + (error.message || '');
+    return false;
+  }
+}
+
+async function imprimirPruebaArea(nombreImpresora) {
+  const salida = document.getElementById('resultadoImpresion');
+  salida.textContent = 'Preparando impresión...';
+
+  try {
+    if (!window.qz) {
+      throw new Error('QZ Tray no está disponible en esta página.');
+    }
+    if (!qz.websocket.isActive()) {
+      await conectarQZ();
+    }
+    if (!qz.websocket.isActive()) {
+      throw new Error('No hay conexión activa con QZ Tray.');
+    }
+
+    const impresora = await qz.printers.find(nombreImpresora);
+    if (!impresora) {
+      throw new Error('Windows no devolvió la impresora ' + nombreImpresora + '.');
+    }
+
+    const config = qz.configs.create(impresora, {
+      encoding: 'CP850',
+      copies: 1
+    });
+
+    const ahora = new Date();
+    const fecha = ahora.toLocaleString('es-CL');
+    const datos = [
+      '\x1B@',
+      '\x1Ba\x01',
+      'PRESSSTART CONTROL\n',
+      'PRUEBA DE IMPRESION\n',
+      '\n',
+      '\x1Ba\x00',
+      'Destino: ' + nombreImpresora + '\n',
+      'Fecha: ' + fecha + '\n',
+      '--------------------------------\n',
+      'Comunicacion con QZ Tray\n',
+      'y la impresora verificada.\n',
+      '\n\n\n',
+      '\x1D V 0'
+    ].join('');
+
+    await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'plain', data: datos }]);
+    salida.textContent = 'Trabajo enviado a la cola ' + nombreImpresora + '. Confirma que salió el comprobante.';
+  } catch (error) {
+    console.error('Error de impresión:', error);
+    salida.textContent = 'No se pudo imprimir en ' + nombreImpresora + ': ' + (error.message || error);
+  }
+}
 
 // ======================================
 // INICIO
