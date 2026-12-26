@@ -81,6 +81,66 @@ label {
   border: 1px solid #ddd;
 }
 
+/* Cuadrícula de tarjetas del recetario público */
+#recetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+  margin-top: 18px;
+}
+
+#recetas .tarjeta-receta {
+  aspect-ratio: 1 / 1;
+  min-height: 190px;
+  margin: 0;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid #d9dce8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(0, 17, 102, 0.06);
+}
+
+#recetas .tarjeta-receta h3 {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+#recetas .tarjeta-receta .detalle-receta {
+  margin-top: 12px;
+  overflow-y: auto;
+  max-height: 55%;
+}
+
+#recetas .tarjeta-receta:has(.detalle-receta:not(.hidden)) {
+  aspect-ratio: auto;
+  min-height: 260px;
+}
+
+@media (max-width: 600px) {
+  #recetas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #recetas .tarjeta-receta {
+    min-height: 155px;
+    padding: 13px;
+    border-radius: 11px;
+  }
+  #recetas .tarjeta-receta h3 {
+    font-size: 16px;
+  }
+  #recetas .tarjeta-receta button {
+    width: 100%;
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+}
+
 .hidden { display: none; }
 
 .muted {
@@ -507,11 +567,13 @@ async function mostrarRecetas() {
 
   cont.innerHTML = filtradas.length
     ? filtradas.map(r => `
-      <div class="card">
-        <h3>${escapar(r.nombre)}</h3>
-        <p class="muted">${escapar(nombreCategoria(r.categoria))}</p>
+      <div class="tarjeta-receta">
+        <div>
+          <h3>${escapar(r.nombre)}</h3>
+          <p class="muted">${escapar(nombreCategoria(r.categoria))}</p>
+        </div>
         <button onclick="verReceta('${r.id}')">Ver receta</button>
-        <div id="detalle-${r.id}" class="hidden"></div>
+        <div id="detalle-${r.id}" class="detalle-receta hidden"></div>
       </div>
     `).join('')
     : '<p>No hay recetas disponibles.</p>';
