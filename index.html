@@ -751,6 +751,7 @@ const mesasPOS = ['Switch 1','PS4','PS5','Switch 2','Xbox One','Retros','Wii U',
 let mesaSeleccionadaPOS = null;
 let recetasCatalogoPOS = [];
 let carritoPOS = [];
+let ultimoPedidoParaReimpresionPOS = null;
 
 async function cargarPOSInicial() {
   const cont = document.getElementById('mesasPOS');
@@ -864,6 +865,98 @@ function renderizarCarritoPOS() {
   boton.disabled = !carritoPOS.length || !mesaSeleccionadaPOS;
 }
 
+function textoComandaPOS(valor) {
+  return String(valor ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function construirComandaPOS(pedidoId, mesa, area, productos, observacionGeneral) {
+  const ahora = new Date().toLocaleString('es-CL');
+  const ancho = 32;
+  const separador = '-'.repeat(ancho);
+  const lineas = [
+    '\x1B@',
+    '\x1Ba\x01',
+    'PRESSSTART\n',
+    'COMANDA ' + area.toUpperCase() + '\n',
+    '\x1Ba\x00',
+    separador + '\n',
+    'Pedido: ' + pedidoId + '\n',
+    'Mesa: ' + textoComandaPOS(mesa) + '\n',
+    'Fecha: ' + ahora + '\n',
+    separador + '\n'
+  ];
+  productos.forEach(p => {
+    lineas.push(textoComandaPOS(p.quantity + ' x ' + p.name) + '\n');
+    if (p.notes) lineas.push('  Indicacion: ' + textoComandaPOS(p.notes) + '\n');
+    lineas.push('\n');
+  });
+  if (observacionGeneral) {
+    lineas.push(separador + '\n');
+    lineas.push('OBSERVACIONES:\n' + textoComandaPOS(observacionGeneral) + '\n');
+  }
+  lineas.push(separador + '\n', '\n', '\x1B\x64\x06', '\x1D\x56\x00');
+  return lineas.join('');
+}
+
+async function imprimirComandaPOS(nombreImpresora, pedidoId, mesa, area, productos, observacionGeneral) {
+  if (!window.qz) throw new Error('QZ Tray no está disponible en esta página.');
+  if (!qz.websocket.isActive()) {
+    const conectado = await conectarQZ();
+    if (!conectado || !qz.websocket.isActive()) throw new Error('No se pudo conectar con QZ Tray.');
+  }
+  const impresora = await qz.printers.find(nombreImpresora);
+  if (!impresora) throw new Error('No se encontró la impresora ' + nombreImpresora + '.');
+  const config = qz.configs.create(impresora, { encoding: 'CP850', copies: 1 });
+  const datos = construirComandaPOS(pedidoId, mesa, area, productos, observacionGeneral);
+  await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'plain', data: datos }]);
+}
+
+async function reimprimirUltimaComandaPOS(area) {
+  if (!ultimoPedidoParaReimpresionPOS) return;
+  const nombreImpresora = area === 'barra' ? 'BARRA' : 'COCINA';
+  const productos = ultimoPedidoParaReimpresionPOS.productos.filter(p =>
+    (p.prep_area || 'cocina') === area
+  );
+  if (!productos.length) return;
+  const salida = document.getElementById('mensajePedidoPOS');
+  salida.textContent = 'Reintentando impresión en ' + nombreImpresora + '...';
+  try {
+    await imprimirComandaPOS(
+      nombreImpresora,
+      ultimoPedidoParaReimpresionPOS.id,
+      ultimoPedidoParaReimpresionPOS.mesa,
+      area,
+      productos,
+      ultimoPedidoParaReimpresionPOS.observacion
+    );
+    salida.textContent = 'Comanda del pedido ' + ultimoPedidoParaReimpresionPOS.id + ' reenviada a ' + nombreImpresora + '. El pedido no se volvió a registrar.';
+  } catch (error) {
+    salida.textContent = 'No se pudo reimprimir en ' + nombreImpresora + ': ' + (error.message || error);
+  }
+}
+
+async function imprimirComandasPedidoPOS(pedidoId, mesa, productos, observacionGeneral) {
+  const areas = [
+    { key: 'cocina', printer: 'COCINA' },
+    { key: 'barra', printer: 'BARRA' }
+  ];
+  const fallidas = [];
+  for (const destino of areas) {
+    const grupo = productos.filter(p => (p.prep_area || 'cocina') === destino.key);
+    if (!grupo.length) continue;
+    try {
+      await imprimirComandaPOS(destino.printer, pedidoId, mesa, destino.key, grupo, observacionGeneral);
+    } catch (error) {
+      console.error('Error al imprimir comanda ' + destino.printer, error);
+      fallidas.push(destino);
+    }
+  }
+  return fallidas;
+}
+
 async function enviarPedidoPOS() {
   const salida = document.getElementById('mensajePedidoPOS');
   if (!mesaSeleccionadaPOS || !carritoPOS.length) {
@@ -872,21 +965,35 @@ async function enviarPedidoPOS() {
   }
   const boton = document.getElementById('btnEnviarPedido');
   boton.disabled = true;
-  salida.textContent = 'Enviando pedido a Supabase...';
-  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
+  salida.textContent = 'Registrando pedido en Supabase...';
+
+  // Congela los datos del pedido para imprimir exactamente lo que se envió.
+  const productosPedido = carritoPOS.map(x => ({
+    recipe_id: x.recipe_id,
+    name: x.name,
+    unit_price: x.unit_price,
+    quantity: x.quantity,
+    notes: x.notes || '',
+    prep_area: x.prep_area === 'barra' ? 'barra' : 'cocina'
+  }));
+  const observacionGeneral = document.getElementById('observacionPedidoPOS').value.trim();
+  const mesaNombre = mesaSeleccionadaPOS.nombre;
+  const total = productosPedido.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
   const payload = {
-    table_name: mesaSeleccionadaPOS.nombre,
-    channel: mesaSeleccionadaPOS.nombre === 'UBER EATS' ? 'uber_eats' : 'local',
+    table_name: mesaNombre,
+    channel: mesaNombre === 'UBER EATS' ? 'uber_eats' : 'local',
     people_count: mesaSeleccionadaPOS.personas,
     status: 'sent',
     total: total,
-    notes: document.getElementById('observacionPedidoPOS').value.trim() || null
+    notes: observacionGeneral || null
   };
+
   try {
     const { data: pedido, error: errorPedido } = await cliente
       .from('pos_orders').insert(payload).select('id').single();
     if (errorPedido) throw errorPedido;
-    const lineas = carritoPOS.map(x => ({
+
+    const lineas = productosPedido.map(x => ({
       order_id: pedido.id,
       recipe_id: x.recipe_id,
       product_name: x.name,
@@ -900,13 +1007,37 @@ async function enviarPedidoPOS() {
       await cliente.from('pos_orders').delete().eq('id', pedido.id);
       throw errorLineas;
     }
+
+    // El pedido ya quedó guardado. Desde aquí, cualquier fallo es solo de impresión:
+    // nunca se vuelve a insertar el pedido para reintentar una comanda.
+    ultimoPedidoParaReimpresionPOS = {
+      id: pedido.id,
+      mesa: mesaNombre,
+      productos: productosPedido,
+      observacion: observacionGeneral
+    };
     carritoPOS = [];
     document.getElementById('observacionPedidoPOS').value = '';
     renderizarCarritoPOS();
-    salida.textContent = 'Pedido enviado y registrado correctamente. Número: ' + pedido.id;
+    salida.textContent = 'Pedido registrado. Enviando comandas a las impresoras...';
+
+    const fallidas = await imprimirComandasPedidoPOS(
+      pedido.id, mesaNombre, productosPedido, observacionGeneral
+    );
+
+    if (!fallidas.length) {
+      salida.textContent = 'Pedido registrado e impreso correctamente. Número: ' + pedido.id;
+    } else {
+      const botonesReintento = fallidas.map(x =>
+        `<button type="button" class="secundario" onclick="reimprimirUltimaComandaPOS('${x.key}')">Reintentar impresión ${x.key === 'barra' ? 'BARRA' : 'COCINA'}</button>`
+      ).join(' ');
+      salida.innerHTML = 'El pedido quedó registrado, pero falló la impresión en: ' +
+        fallidas.map(x => x.printer).join(', ') +
+        '. No vuelvas a enviar el pedido. Puedes reintentar solo la impresión.<br>' + botonesReintento;
+    }
   } catch (error) {
     console.error('Error al enviar pedido:', error);
-    salida.textContent = 'No se pudo enviar el pedido: ' + (error.message || error) + '. No se descontó inventario ni se imprimió ninguna comanda.';
+    salida.textContent = 'No se pudo completar el registro del pedido: ' + (error.message || error) + '. Verifica antes de volver a intentarlo.';
     boton.disabled = false;
   }
 }
