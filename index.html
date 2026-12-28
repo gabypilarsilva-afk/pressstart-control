@@ -280,6 +280,26 @@ h2 { margin-top: 28px; }
 .pos-pedido-panel .pos-pagos-integrados .resultado{font-size:13px}
 @media(max-width:520px){.pos-pedido-panel .pos-pagos-integrados .grid{grid-template-columns:1fr}}
 
+
+.pos-historial-pedidos{border-top:1px solid #d9dce8;margin-top:16px;padding-top:12px}
+.pos-historial-pedidos h3{font-size:16px;margin:8px 0}
+.pedido-historial-item{border:1px solid #d9dce8;border-radius:9px;padding:10px;margin:8px 0;background:#fff}
+.pedido-historial-item small{display:block;color:#5d6478;margin-top:4px}
+.modal-precuenta{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-precuenta.hidden{display:none}
+.contenido-precuenta{background:#fff;color:#111;border-radius:12px;padding:22px;width:min(700px,100%);max-height:90vh;overflow:auto}
+.acciones-precuenta{display:flex;justify-content:space-between;gap:10px;margin-bottom:18px}
+.precuenta-tabla{width:100%;border-collapse:collapse;margin:14px 0}
+.precuenta-tabla th,.precuenta-tabla td{border-bottom:1px solid #ddd;padding:8px;text-align:left}
+.precuenta-total{text-align:right;font-size:18px;font-weight:800;margin-top:16px}
+@media print{
+ body *{visibility:hidden!important}
+ #modalPrecuentaPOS,#modalPrecuentaPOS *{visibility:visible!important}
+ #modalPrecuentaPOS{display:block!important;position:absolute;inset:0;background:#fff;padding:0}
+ .contenido-precuenta{width:100%;max-height:none;overflow:visible;border:0;box-shadow:none;padding:0}
+ .no-imprimir{display:none!important}
+}
+
 </style>
 </head>
 
@@ -369,6 +389,11 @@ h2 { margin-top: 28px; }
           <div class="carrito-pos">
             <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
             <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
+            <button type="button" class="secundario" id="btnVerPrecuentaPOS" onclick="mostrarPrecuentaPOS()">Ver pre-cuenta</button>
+            <div class="pos-historial-pedidos">
+              <h3>Pedidos enviados</h3>
+              <div id="historialPedidosCuentaPOS"><p class="muted">Consultando pedidos...</p></div>
+            </div>
             <div id="panelPagosCuentaPOS" class="pos-pagos-integrados">
                     <h3>Cuenta y pagos</h3>
                     <div id="resumenCuentaPOS" class="resultado">Cargando cuenta...</div>
@@ -921,6 +946,7 @@ async function seleccionarMesaPOS(nombre) {
   document.getElementById('zonaCatalogoPOS').classList.remove('hidden');
   document.getElementById('panelPagosCuentaPOS').classList.toggle('hidden', nombre === 'UBER EATS');
   await actualizarResumenCuentaPOS();
+  await cargarHistorialPedidosCuentaPOS();
   renderizarCarritoPOS();
   cargarCatalogoPOS();
 }
@@ -1198,6 +1224,7 @@ async function enviarPedidoPOS() {
     );
 
     await actualizarResumenCuentaPOS();
+    await cargarHistorialPedidosCuentaPOS();
     cargarPOSInicial(true);
     if (!fallidas.length) {
       salida.textContent = 'Pedido registrado e impreso correctamente. Número: ' + pedido.id;
@@ -1214,6 +1241,86 @@ async function enviarPedidoPOS() {
     salida.textContent = 'No se pudo completar el registro del pedido: ' + (error.message || error) + '. Verifica antes de volver a intentarlo.';
     boton.disabled = false;
   }
+}
+
+// HISTORIAL DE PEDIDOS Y PRE-CUENTA
+async function cargarHistorialPedidosCuentaPOS() {
+  const cont = document.getElementById('historialPedidosCuentaPOS');
+  if (!cont || !cuentaPOSActual) return;
+  cont.innerHTML = '<p class="muted">Consultando pedidos...</p>';
+  const { data: pedidos, error } = await cliente.from('pos_orders')
+    .select('id,created_at,total,status,notes')
+    .eq('account_id', cuentaPOSActual.id)
+    .order('created_at', {ascending:false});
+  if (error) {
+    cont.textContent = 'No se pudo consultar el historial: ' + error.message;
+    return;
+  }
+  if (!pedidos || !pedidos.length) {
+    cont.innerHTML = '<p class="muted">Todavía no hay pedidos enviados para esta cuenta.</p>';
+    return;
+  }
+  cont.innerHTML = pedidos.map((p,i) => `
+    <article class="pedido-historial-item">
+      <strong>Pedido ${pedidos.length-i}</strong>
+      <small>${new Date(p.created_at).toLocaleString('es-CL')} · ${escapar(p.status || 'Registrado')}</small>
+      <strong>${formatoMoneda(Number(p.total)||0)}</strong>
+      <small>${escapar(p.notes || 'Sin observaciones')}</small>
+    </article>`).join('');
+}
+
+async function mostrarPrecuentaPOS() {
+  const modal = document.getElementById('modalPrecuentaPOS');
+  const contenido = document.getElementById('contenidoPrecuentaPOS');
+  if (!cuentaPOSActual) {
+    alert('No hay una cuenta seleccionada para consultar.');
+    return;
+  }
+  modal.classList.remove('hidden');
+  contenido.innerHTML = '<h2>Pre-cuenta PressStart</h2><p>Consultando detalle...</p>';
+  const { data: pedidos, error: errorPedidos } = await cliente.from('pos_orders')
+    .select('id,created_at,total,status,notes,pos_order_items(product_name,quantity,unit_price,line_total,notes)')
+    .eq('account_id', cuentaPOSActual.id)
+    .neq('status','cancelled')
+    .order('created_at', {ascending:true});
+  if (errorPedidos) {
+    contenido.innerHTML = '<h2>Pre-cuenta PressStart</h2><p>No se pudo consultar el detalle: '+escapar(errorPedidos.message)+'</p>';
+    return;
+  }
+  const { data: pagos, error: errorPagos } = await cliente.from('pos_payments')
+    .select('amount,payment_method,paid_at')
+    .eq('account_id', cuentaPOSActual.id)
+    .order('paid_at',{ascending:true});
+  if (errorPagos) {
+    contenido.innerHTML = '<h2>Pre-cuenta PressStart</h2><p>No se pudo consultar los pagos: '+escapar(errorPagos.message)+'</p>';
+    return;
+  }
+  const lineas = [];
+  (pedidos||[]).forEach(p => (p.pos_order_items||[]).forEach(item => {
+    lineas.push(`<tr><td>${Number(item.quantity)||0} × ${escapar(item.product_name)}</td><td>${formatoMoneda(Number(item.unit_price)||0)}</td><td>${formatoMoneda(Number(item.line_total)||0)}</td></tr>`);
+  }));
+  const total = (pedidos||[]).reduce((sum,p)=>sum+(Number(p.total)||0),0);
+  const pagado = (pagos||[]).reduce((sum,p)=>sum+(Number(p.amount)||0),0);
+  const saldo = Math.max(0,total-pagado);
+  const fecha = new Date().toLocaleString('es-CL');
+  contenido.innerHTML = `
+    <h2 id="tituloPrecuentaPOS">PRESSSTART · PRE-CUENTA</h2>
+    <p><strong>Mesa:</strong> ${escapar(cuentaPOSActual.table_name)}<br>
+    <strong>Personas:</strong> ${cuentaPOSActual.people_count || 'No informado'}<br>
+    <strong>Fecha:</strong> ${fecha}<br>
+    <strong>Cuenta:</strong> ${escapar(cuentaPOSActual.id)}</p>
+    <table class="precuenta-tabla"><thead><tr><th>Producto</th><th>Precio</th><th>Subtotal</th></tr></thead>
+    <tbody>${lineas.length?lineas.join(''):'<tr><td colspan="3">No hay productos registrados.</td></tr>'}</tbody></table>
+    <div class="precuenta-total">Total: ${formatoMoneda(total)}</div>
+    <h3>Pagos registrados</h3>
+    ${(pagos||[]).length?'<ul>'+(pagos||[]).map(p=>`<li>${new Date(p.paid_at).toLocaleString('es-CL')} · ${escapar(p.payment_method)} · ${formatoMoneda(Number(p.amount)||0)}</li>`).join('')+'</ul>':'<p>Sin pagos registrados.</p>'}
+    <p><strong>Total abonado:</strong> ${formatoMoneda(pagado)}<br>
+    <strong>Saldo pendiente:</strong> ${formatoMoneda(saldo)}</p>
+    <p><small>Documento informativo no válido como boleta tributaria.</small></p>`;
+}
+
+function cerrarPrecuentaPOS() {
+  document.getElementById('modalPrecuentaPOS').classList.add('hidden');
 }
 
 // ======================================
@@ -2667,5 +2774,18 @@ async function imprimirPruebaArea(nombreImpresora) {
 mostrarRecetas();
 
 </script>
+
+<div id="modalPrecuentaPOS" class="modal-precuenta hidden" role="dialog" aria-modal="true" aria-labelledby="tituloPrecuentaPOS">
+  <div class="contenido-precuenta">
+    <div class="acciones-precuenta no-imprimir">
+      <button type="button" class="secundario" onclick="cerrarPrecuentaPOS()">Volver</button>
+      <button type="button" onclick="window.print()">Imprimir pre-cuenta</button>
+    </div>
+    <div id="contenidoPrecuentaPOS">
+      <h2 id="tituloPrecuentaPOS">Pre-cuenta PressStart</h2>
+      <p>Cargando detalle...</p>
+    </div>
+  </div>
+</div>
 </body>
 </html>
