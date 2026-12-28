@@ -300,7 +300,10 @@ h2 { margin-top: 28px; }
  .no-imprimir{display:none!important}
 }
 
-</style>
+.precuenta-resumen{margin:16px 0 8px auto;max-width:360px}
+.precuenta-resumen p{display:flex;justify-content:space-between;gap:16px;margin:8px 0}
+.precuenta-resumen .precuenta-total{border-top:1px solid #222;padding-top:10px;font-size:19px}
+\n</style>
 </head>
 
 <body>
@@ -1297,11 +1300,13 @@ async function mostrarPrecuentaPOS() {
   }
   const lineas = [];
   (pedidos||[]).forEach(p => (p.pos_order_items||[]).forEach(item => {
-    lineas.push(`<tr><td>${Number(item.quantity)||0} × ${escapar(item.product_name)}</td><td>${formatoMoneda(Number(item.unit_price)||0)}</td><td>${formatoMoneda(Number(item.line_total)||0)}</td></tr>`);
+    lineas.push(`<tr><td>${Number(item.quantity)||0} × ${escapar(item.product_name)}</td><td>${formatoMoneda(Number(item.unit_price)||0)}</td></tr>`);
   }));
-  const total = (pedidos||[]).reduce((sum,p)=>sum+(Number(p.total)||0),0);
+  const subtotal = (pedidos||[]).reduce((sum,p)=>sum+(Number(p.total)||0),0);
+  const propinaSugerida = Math.round(subtotal * 0.10);
+  const totalConPropina = subtotal + propinaSugerida;
   const pagado = (pagos||[]).reduce((sum,p)=>sum+(Number(p.amount)||0),0);
-  const saldo = Math.max(0,total-pagado);
+  const saldo = Math.max(0,subtotal-pagado);
   const fecha = new Date().toLocaleString('es-CL');
   contenido.innerHTML = `
     <h2 id="tituloPrecuentaPOS">PRESSSTART · PRE-CUENTA</h2>
@@ -1309,14 +1314,116 @@ async function mostrarPrecuentaPOS() {
     <strong>Personas:</strong> ${cuentaPOSActual.people_count || 'No informado'}<br>
     <strong>Fecha:</strong> ${fecha}<br>
     <strong>Cuenta:</strong> ${escapar(cuentaPOSActual.id)}</p>
-    <table class="precuenta-tabla"><thead><tr><th>Producto</th><th>Precio</th><th>Subtotal</th></tr></thead>
-    <tbody>${lineas.length?lineas.join(''):'<tr><td colspan="3">No hay productos registrados.</td></tr>'}</tbody></table>
-    <div class="precuenta-total">Total: ${formatoMoneda(total)}</div>
+    <table class="precuenta-tabla"><thead><tr><th>Producto</th><th>Precio unitario</th></tr></thead>
+    <tbody>${lineas.length?lineas.join(''):'<tr><td colspan="2">No hay productos registrados.</td></tr>'}</tbody></table>
+    <div class="precuenta-resumen">
+      <p><span>Subtotal</span><strong>${formatoMoneda(subtotal)}</strong></p>
+      <p><span>Propina 10% sugerida</span><strong>${formatoMoneda(propinaSugerida)}</strong></p>
+      <p class="precuenta-total"><span>Total con propina sugerida</span><strong>${formatoMoneda(totalConPropina)}</strong></p>
+    </div>
     <h3>Pagos registrados</h3>
     ${(pagos||[]).length?'<ul>'+(pagos||[]).map(p=>`<li>${new Date(p.paid_at).toLocaleString('es-CL')} · ${escapar(p.payment_method)} · ${formatoMoneda(Number(p.amount)||0)}</li>`).join('')+'</ul>':'<p>Sin pagos registrados.</p>'}
     <p><strong>Total abonado:</strong> ${formatoMoneda(pagado)}<br>
     <strong>Saldo pendiente:</strong> ${formatoMoneda(saldo)}</p>
     <p><small>Documento informativo no válido como boleta tributaria.</small></p>`;
+}
+
+function construirTextoPrecuentaPOS(cuenta, pedidos, pagos) {
+  const ancho = 32;
+  const linea = '-'.repeat(ancho);
+  const centrar = (t) => {
+    t = textoComandaPOS(t);
+    return t.length >= ancho ? t.slice(0, ancho) : ' '.repeat(Math.floor((ancho-t.length)/2)) + t;
+  };
+  const envolver = (texto, max=ancho) => {
+    const palabras = textoComandaPOS(texto).split(' ');
+    const salida = [];
+    let actual = '';
+    palabras.forEach(p => {
+      if ((actual + ' ' + p).trim().length > max && actual) {
+        salida.push(actual);
+        actual = p;
+      } else actual = (actual + ' ' + p).trim();
+    });
+    if (actual) salida.push(actual);
+    return salida;
+  };
+  const ahora = new Date().toLocaleString('es-CL');
+  const datos = [
+    '\x1B@',
+    '\x1Ba\x01',
+    centrar('PRESSSTART') + '\n',
+    centrar('PRE-CUENTA') + '\n',
+    '\x1Ba\x00',
+    linea + '\n',
+    'Mesa: ' + textoComandaPOS(cuenta.table_name) + '\n',
+    'Fecha: ' + textoComandaPOS(ahora) + '\n',
+    linea + '\n'
+  ];
+  (pedidos || []).forEach(p => {
+    (p.pos_order_items || []).forEach(item => {
+      const nombre = `${Number(item.quantity)||0} x ${item.product_name}`;
+      envolver(nombre).forEach(t => datos.push(t + '\n'));
+      datos.push('  Precio unit.: ' + formatoMoneda(Number(item.unit_price)||0) + '\n');
+      if (item.notes) envolver('Nota: ' + item.notes).forEach(t => datos.push(t + '\n'));
+    });
+  });
+  const subtotal = (pedidos||[]).reduce((a,p)=>a+(Number(p.total)||0),0);
+  const propinaSugerida = Math.round(subtotal * 0.10);
+  const totalConPropina = subtotal + propinaSugerida;
+  const pagado = (pagos||[]).reduce((a,p)=>a+(Number(p.amount)||0),0);
+  datos.push(linea + '\n');
+  datos.push('SUBTOTAL: ' + formatoMoneda(subtotal) + '\n');
+  datos.push('PROPINA 10% SUGERIDA: ' + formatoMoneda(propinaSugerida) + '\n');
+  datos.push('TOTAL CON PROPINA: ' + formatoMoneda(totalConPropina) + '\n');
+  datos.push('ABONADO: ' + formatoMoneda(pagado) + '\n');
+  datos.push('SALDO (sin propina): ' + formatoMoneda(Math.max(0,subtotal-pagado)) + '\n');
+  datos.push(linea + '\n');
+  datos.push(centrar('DOCUMENTO INFORMATIVO') + '\n');
+  datos.push(centrar('NO ES BOLETA TRIBUTARIA') + '\n');
+  // Avance de papel y corte automático igual que las comandas validadas.
+  datos.push('\n', '\x1B\x64\x06', '\x1D\x56\x00');
+  return datos.join('');
+}
+
+async function imprimirPrecuentaPOS() {
+  const contenido = document.getElementById('contenidoPrecuentaPOS');
+  const boton = document.querySelector('#modalPrecuentaPOS .acciones-precuenta button:last-child');
+  if (!cuentaPOSActual) {
+    alert('No hay una cuenta seleccionada.');
+    return;
+  }
+  if (boton) { boton.disabled = true; boton.textContent = 'Enviando a barra...'; }
+  try {
+    const { data: pedidos, error: errorPedidos } = await cliente.from('pos_orders')
+      .select('id,total,status,pos_order_items(product_name,quantity,unit_price,line_total,notes)')
+      .eq('account_id', cuentaPOSActual.id)
+      .neq('status','cancelled')
+      .order('created_at',{ascending:true});
+    if (errorPedidos) throw errorPedidos;
+    const { data: pagos, error: errorPagos } = await cliente.from('pos_payments')
+      .select('amount,payment_method,paid_at')
+      .eq('account_id', cuentaPOSActual.id)
+      .order('paid_at',{ascending:true});
+    if (errorPagos) throw errorPagos;
+
+    if (!window.qz) throw new Error('QZ Tray no está disponible. Abre QZ Tray en el computador del POS.');
+    if (!qz.websocket.isActive()) {
+      const conectado = await conectarQZ();
+      if (!conectado || !qz.websocket.isActive()) throw new Error('No se pudo conectar con QZ Tray.');
+    }
+    const impresora = await qz.printers.find('BARRA');
+    if (!impresora) throw new Error('No se encontró la impresora BARRA.');
+    const config = qz.configs.create(impresora, { encoding: 'CP850', copies: 1 });
+    const texto = construirTextoPrecuentaPOS(cuentaPOSActual, pedidos || [], pagos || []);
+    await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'plain', data: texto }]);
+    const estado = document.getElementById('mensajePedidoPOS');
+    if (estado) estado.textContent = 'Pre-cuenta enviada a la impresora BARRA con avance y corte automático.';
+  } catch (error) {
+    alert('No se pudo imprimir la pre-cuenta en BARRA: ' + (error.message || error));
+  } finally {
+    if (boton) { boton.disabled = false; boton.textContent = 'Imprimir pre-cuenta en barra'; }
+  }
 }
 
 function cerrarPrecuentaPOS() {
@@ -2779,7 +2886,7 @@ mostrarRecetas();
   <div class="contenido-precuenta">
     <div class="acciones-precuenta no-imprimir">
       <button type="button" class="secundario" onclick="cerrarPrecuentaPOS()">Volver</button>
-      <button type="button" onclick="window.print()">Imprimir pre-cuenta</button>
+      <button type="button" onclick="imprimirPrecuentaPOS()">Imprimir pre-cuenta en barra</button>
     </div>
     <div id="contenidoPrecuentaPOS">
       <h2 id="tituloPrecuentaPOS">Pre-cuenta PressStart</h2>
