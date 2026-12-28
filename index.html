@@ -222,6 +222,12 @@ h2 { margin-top: 28px; }
 .total-pos { font-size:21px; font-weight:bold; text-align:right; margin:16px 0; }
 .producto-pos button { margin-top:10px; width:100%; }
 #btnEnviarPedido:disabled { opacity:.55; cursor:not-allowed; }
+.pedido-control-pos { border:1px solid #c7cbdc; border-radius:10px; padding:14px; margin:12px 0; background:#fff; }
+.pedido-control-pos .encabezado-pedido { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; }
+.pedido-control-pos .acciones-pedido { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.pedido-control-pos select { max-width:230px; }
+.estado-pedido { display:inline-block; padding:4px 9px; border-radius:20px; background:#e8eaf4; font-weight:700; font-size:12px; }
+.fila-controles { display:flex; flex-wrap:wrap; align-items:end; gap:10px; }
 @media (max-width:520px) { #mesasPOS { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 </style>
@@ -289,6 +295,21 @@ h2 { margin-top: 28px; }
     <div id="mensajePOS" class="resultado"></div>
     <h3>Mesas y pedidos</h3>
     <div id="mesasPOS"></div>
+    <div class="card" id="gestionPedidosPOS">
+      <h3>Control de pedidos</h3>
+      <p class="muted">Consulta los pedidos registrados y actualiza su estado durante el servicio.</p>
+      <div class="fila-controles">
+        <label for="filtroEstadoPedidosPOS">Filtrar por estado</label>
+        <select id="filtroEstadoPedidosPOS" onchange="cargarPedidosPOS()">
+          <option value="activos">Pedidos activos</option><option value="todos">Todos los pedidos</option>
+          <option value="sent">Pendientes</option><option value="in_preparation">En preparación</option>
+          <option value="ready">Listos</option><option value="delivered">Entregados</option><option value="cancelled">Anulados</option>
+        </select>
+        <button type="button" class="secundario" onclick="cargarPedidosPOS()">Actualizar pedidos</button>
+      </div>
+      <div id="listaPedidosPOS"><p class="muted">Cargando pedidos...</p></div>
+      <p id="mensajeGestionPedidosPOS" class="resultado"></p>
+    </div>
     <div id="zonaCatalogoPOS" class="hidden">
       <div class="card">
         <h3 id="tituloMesaPOS">Mesa</h3>
@@ -306,7 +327,7 @@ h2 { margin-top: 28px; }
         <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
         <p id="mensajePedidoPOS" class="resultado"></p>
       </div>
-      <p class="muted">El pedido se registra solamente al presionar «Enviar pedido». Esta etapa registra el pedido. La impresión automática se conectará en la siguiente etapa.</p>
+      <p class="muted">El pedido se registra solamente al presionar «Enviar pedido». El pedido se guarda y las comandas se envían automáticamente a Cocina y Barra según el área de preparación.</p>
     </div>
   </section>
 
@@ -338,7 +359,7 @@ h2 { margin-top: 28px; }
     </div>
     <div class="card">
       <h3>Importante</h3>
-      <p class="muted">Esta etapa solo comprueba la comunicación con las colas de Windows. La distribución automática de productos entre cocina y barra se incorporará cuando esté validada la impresión individual.</p>
+      <p class="muted">Esta etapa solo comprueba la comunicación con las colas de Windows. La impresión automática de comandas se realiza desde el envío de pedidos.</p>
     </div>
   </section>
 
@@ -763,6 +784,7 @@ async function cargarPOSInicial() {
       <small>${nombre === 'UBER EATS' ? 'Pedidos de plataforma' : 'Mesa disponible'}</small>
     </button>`).join('');
   document.getElementById('zonaCatalogoPOS').classList.add('hidden');
+  cargarPedidosPOS();
 }
 
 function seleccionarMesaPOS(nombre) {
@@ -1025,6 +1047,7 @@ async function enviarPedidoPOS() {
       pedido.id, mesaNombre, productosPedido, observacionGeneral
     );
 
+    cargarPedidosPOS();
     if (!fallidas.length) {
       salida.textContent = 'Pedido registrado e impreso correctamente. Número: ' + pedido.id;
     } else {
@@ -1043,6 +1066,53 @@ async function enviarPedidoPOS() {
 }
 
 // ======================================
+// CONTROL DE PEDIDOS: ESTADOS E HISTORIAL
+const etiquetasEstadoPedidoPOS = {
+  sent: 'Pendiente', in_preparation: 'En preparación',
+  ready: 'Listo', delivered: 'Entregado', paid: 'Pagado', cancelled: 'Anulado'
+};
+
+async function cargarPedidosPOS() {
+  const cont = document.getElementById('listaPedidosPOS');
+  if (!cont) return;
+  cont.innerHTML = '<p class="muted">Cargando pedidos...</p>';
+  const filtro = document.getElementById('filtroEstadoPedidosPOS')?.value || 'activos';
+  let consulta = cliente.from('pos_orders')
+    .select('id,table_name,channel,people_count,status,total,notes,created_at,pos_order_items(id,product_name,quantity,unit_price,line_total,notes)')
+    .order('created_at', { ascending: false }).limit(100);
+  if (filtro === 'activos') consulta = consulta.in('status', ['sent','in_preparation','ready']);
+  else if (filtro !== 'todos') consulta = consulta.eq('status', filtro);
+  const { data, error } = await consulta;
+  if (error) { cont.textContent = 'No se pudieron cargar los pedidos: ' + error.message; return; }
+  if (!data?.length) { cont.innerHTML = '<p class="muted">No hay pedidos para este filtro.</p>'; return; }
+  cont.innerHTML = data.map(p => {
+    const fecha = new Date(p.created_at).toLocaleString('es-CL');
+    const detalle = (p.pos_order_items || []).map(i =>
+      `<li>${Number(i.quantity)} × ${escapar(i.product_name)}${i.notes ? ' — ' + escapar(i.notes) : ''}</li>`).join('');
+    const opciones = Object.entries(etiquetasEstadoPedidoPOS).map(([v,l]) =>
+      `<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('');
+    return `<article class="pedido-control-pos">
+      <div class="encabezado-pedido"><strong>${escapar(p.table_name)} · ${formatoMoneda(p.total)}</strong>
+      <span class="estado-pedido">${etiquetasEstadoPedidoPOS[p.status] || escapar(p.status)}</span></div>
+      <small>${fecha} · Pedido ${escapar(p.id)}${p.people_count ? ' · ' + p.people_count + ' personas' : ''}</small>
+      <ul>${detalle}</ul>${p.notes ? '<p><strong>Observaciones:</strong> '+escapar(p.notes)+'</p>' : ''}
+      <div class="acciones-pedido"><label>Estado <select id="estadoPedido_${p.id}">${opciones}</select></label>
+      <button type="button" onclick="actualizarEstadoPedidoPOS('${p.id}')">Guardar estado</button></div>
+    </article>`;
+  }).join('');
+}
+
+async function actualizarEstadoPedidoPOS(id) {
+  const selector = document.getElementById('estadoPedido_' + id);
+  const salida = document.getElementById('mensajeGestionPedidosPOS');
+  if (!selector) return;
+  const nuevoEstado = selector.value;
+  const { error } = await cliente.from('pos_orders').update({ status: nuevoEstado }).eq('id', id);
+  if (error) { salida.textContent = 'No se pudo actualizar el estado: ' + error.message; return; }
+  salida.textContent = 'Estado actualizado: ' + etiquetasEstadoPedidoPOS[nuevoEstado] + '.';
+  cargarPedidosPOS();
+}
+
 // RECETARIO PÚBLICO
 // ======================================
 
