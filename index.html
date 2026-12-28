@@ -208,6 +208,14 @@ h2 { margin-top: 28px; }
 .producto-pos { background:#fff; border:1px solid #c7cbdc; border-radius:10px; padding:14px; color:var(--azul); text-align:left; min-height:90px; }
 .producto-pos strong { display:block; margin-bottom:8px; }
 .estado-pos { font-size:12px; font-weight:bold; }
+.carrito-pos { background:#fff; border:1px solid #c7cbdc; border-radius:12px; padding:16px; margin-top:20px; }
+.linea-carrito { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; border-bottom:1px solid #e2e4ec; padding:12px 0; }
+.controles-cantidad { display:flex; align-items:center; gap:8px; }
+.controles-cantidad button { padding:7px 11px; margin:0; }
+.linea-carrito textarea { margin:8px 0 0; min-height:58px; }
+.total-pos { font-size:21px; font-weight:bold; text-align:right; margin:16px 0; }
+.producto-pos button { margin-top:10px; width:100%; }
+#btnEnviarPedido:disabled { opacity:.55; cursor:not-allowed; }
 @media (max-width:520px) { #mesasPOS { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 </style>
@@ -283,7 +291,16 @@ h2 { margin-top: 28px; }
       </div>
       <h3>Catálogo por categorías</h3>
       <div id="catalogoPOS">Cargando catálogo...</div>
-      <p class="muted">Esta primera etapa permite revisar las mesas y el catálogo. Todavía no registra pedidos, pagos ni movimientos de inventario.</p>
+      <div class="carrito-pos">
+        <h3>Pedido actual</h3>
+        <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
+        <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
+        <label for="observacionPedidoPOS">Observaciones generales del pedido</label>
+        <textarea id="observacionPedidoPOS" placeholder="Indicaciones generales (opcional)"></textarea>
+        <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
+        <p id="mensajePedidoPOS" class="resultado"></p>
+      </div>
+      <p class="muted">El pedido se registra solamente al presionar «Enviar pedido». Esta etapa no imprime comandas ni descuenta inventario.</p>
     </div>
   </section>
 
@@ -715,11 +732,12 @@ function agregarIngredienteSiVacio() {
 
 
 // ======================================
-// POS - MESAS Y CATÁLOGO INICIAL
-// ======================================
+// POS - MESAS, CATÁLOGO, CARRITO Y ENVÍO DE PEDIDOS
+// El pedido permanece en memoria del navegador hasta pulsar "Enviar pedido".
 const mesasPOS = ['Switch 1','PS4','PS5','Switch 2','Xbox One','Retros','Wii U','UBER EATS'];
 let mesaSeleccionadaPOS = null;
 let recetasCatalogoPOS = [];
+let carritoPOS = [];
 
 async function cargarPOSInicial() {
   const cont = document.getElementById('mesasPOS');
@@ -734,7 +752,7 @@ async function cargarPOSInicial() {
 }
 
 function seleccionarMesaPOS(nombre) {
-  let personas = 1;
+  let personas = null;
   if (nombre !== 'UBER EATS') {
     const respuesta = prompt('¿Cuántas personas ocuparán la mesa ' + nombre + '?');
     if (respuesta === null) return;
@@ -745,16 +763,22 @@ function seleccionarMesaPOS(nombre) {
     }
   }
   mesaSeleccionadaPOS = { nombre, personas };
+  carritoPOS = [];
   document.getElementById('tituloMesaPOS').textContent = nombre;
   document.getElementById('detalleMesaPOS').textContent = nombre === 'UBER EATS'
     ? 'Canal de ingreso de pedidos Uber Eats.'
     : 'Personas: ' + personas;
+  document.getElementById('observacionPedidoPOS').value = '';
+  document.getElementById('mensajePedidoPOS').textContent = '';
   document.getElementById('zonaCatalogoPOS').classList.remove('hidden');
+  renderizarCarritoPOS();
   cargarCatalogoPOS();
 }
 
 function volverMesasPOS() {
+  if (carritoPOS.length && !confirm('Hay productos sin enviar. ¿Quieres salir y descartar este pedido?')) return;
   mesaSeleccionadaPOS = null;
+  carritoPOS = [];
   document.getElementById('zonaCatalogoPOS').classList.add('hidden');
 }
 
@@ -771,7 +795,7 @@ async function cargarCatalogoPOS() {
     console.error('Error catálogo POS:', error);
     return;
   }
-  recetasCatalogoPOS = data || [];
+  recetasCatalogoPOS = (data || []).filter(r => ['hamburger','sandwich','beverage','promotion','other'].includes(r.category));
   const categoriasPermitidas = [
     { key: 'hamburger', label: 'Hamburguesas' },
     { key: 'sandwich', label: 'Sándwiches' },
@@ -782,9 +806,96 @@ async function cargarCatalogoPOS() {
   cont.innerHTML = categoriasPermitidas.map(cat => {
     const productos = recetasCatalogoPOS.filter(r => r.category === cat.key);
     if (!productos.length) return '';
-    return `<section class="categoria-pos"><h3>${cat.label}</h3><div id="catalogoPOS-${cat.key}">` +
-      `<div class="grid">${productos.map(r => `<div class="producto-pos"><strong>${escapar(r.name)}</strong><span>${formatoMoneda(r.sale_price)}</span></div>`).join('')}</div></div></section>`;
+    return `<section class="categoria-pos"><h3>${cat.label}</h3><div class="grid">${productos.map(r => `
+      <div class="producto-pos"><strong>${escapar(r.name)}</strong><span>${formatoMoneda(r.sale_price)}</span>
+      <button onclick="agregarProductoPOS('${r.id}')">Agregar</button></div>`).join('')}</div></section>`;
   }).join('') || '<p>No hay recetas activas con categorías disponibles para el POS.</p>';
+}
+
+function agregarProductoPOS(id) {
+  const receta = recetasCatalogoPOS.find(r => r.id === id);
+  if (!receta) return;
+  const existente = carritoPOS.find(x => x.recipe_id === id);
+  if (existente) existente.quantity += 1;
+  else carritoPOS.push({ recipe_id:id, name:receta.name, unit_price:Number(receta.sale_price)||0, quantity:1, notes:'' });
+  renderizarCarritoPOS();
+}
+
+function cambiarCantidadPOS(id, cambio) {
+  const linea = carritoPOS.find(x => x.recipe_id === id);
+  if (!linea) return;
+  linea.quantity += cambio;
+  if (linea.quantity <= 0) carritoPOS = carritoPOS.filter(x => x.recipe_id !== id);
+  renderizarCarritoPOS();
+}
+
+function actualizarNotaLineaPOS(id, valor) {
+  const linea = carritoPOS.find(x => x.recipe_id === id);
+  if (linea) linea.notes = valor;
+}
+
+function renderizarCarritoPOS() {
+  const cont = document.getElementById('carritoPOS');
+  const totalEl = document.getElementById('totalPedidoPOS');
+  const boton = document.getElementById('btnEnviarPedido');
+  if (!cont || !totalEl || !boton) return;
+  if (!carritoPOS.length) cont.innerHTML = '<p class="muted">Aún no agregas productos.</p>';
+  else cont.innerHTML = carritoPOS.map(x => `
+    <div class="linea-carrito">
+      <div><strong>${escapar(x.name)}</strong><br><small>${formatoMoneda(x.unit_price)} c/u · Subtotal: ${formatoMoneda(x.unit_price*x.quantity)}</small>
+      <textarea placeholder="Indicaciones para este producto (opcional)" onchange="actualizarNotaLineaPOS('${x.recipe_id}', this.value)">${escapar(x.notes)}</textarea></div>
+      <div class="controles-cantidad"><button class="secundario" onclick="cambiarCantidadPOS('${x.recipe_id}',-1)">−</button><strong>${x.quantity}</strong><button onclick="cambiarCantidadPOS('${x.recipe_id}',1)">+</button></div>
+    </div>`).join('');
+  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
+  totalEl.textContent = 'Total: ' + formatoMoneda(total);
+  boton.disabled = !carritoPOS.length || !mesaSeleccionadaPOS;
+}
+
+async function enviarPedidoPOS() {
+  const salida = document.getElementById('mensajePedidoPOS');
+  if (!mesaSeleccionadaPOS || !carritoPOS.length) {
+    salida.textContent = 'Selecciona una mesa y agrega al menos un producto.';
+    return;
+  }
+  const boton = document.getElementById('btnEnviarPedido');
+  boton.disabled = true;
+  salida.textContent = 'Enviando pedido a Supabase...';
+  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
+  const payload = {
+    table_name: mesaSeleccionadaPOS.nombre,
+    channel: mesaSeleccionadaPOS.nombre === 'UBER EATS' ? 'uber_eats' : 'local',
+    people_count: mesaSeleccionadaPOS.personas,
+    status: 'sent',
+    total: total,
+    notes: document.getElementById('observacionPedidoPOS').value.trim() || null
+  };
+  try {
+    const { data: pedido, error: errorPedido } = await cliente
+      .from('pos_orders').insert(payload).select('id').single();
+    if (errorPedido) throw errorPedido;
+    const lineas = carritoPOS.map(x => ({
+      order_id: pedido.id,
+      recipe_id: x.recipe_id,
+      product_name: x.name,
+      quantity: x.quantity,
+      unit_price: x.unit_price,
+      line_total: x.unit_price*x.quantity,
+      notes: x.notes || null
+    }));
+    const { error: errorLineas } = await cliente.from('pos_order_items').insert(lineas);
+    if (errorLineas) {
+      await cliente.from('pos_orders').delete().eq('id', pedido.id);
+      throw errorLineas;
+    }
+    carritoPOS = [];
+    document.getElementById('observacionPedidoPOS').value = '';
+    renderizarCarritoPOS();
+    salida.textContent = 'Pedido enviado y registrado correctamente. Número: ' + pedido.id;
+  } catch (error) {
+    console.error('Error al enviar pedido:', error);
+    salida.textContent = 'No se pudo enviar el pedido: ' + (error.message || error) + '. No se descontó inventario ni se imprimió ninguna comanda.';
+    boton.disabled = false;
+  }
 }
 
 // ======================================
