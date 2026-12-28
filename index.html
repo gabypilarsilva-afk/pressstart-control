@@ -269,6 +269,17 @@ h2 { margin-top: 28px; }
  .pos-categoria-btn {padding:9px 10px;font-size:13px}
 }
 
+
+/* Cuenta y pagos integrados en el panel lateral del pedido */
+.pos-pedido-panel .pos-pagos-integrados{border-top:1px solid #d9dce8;margin-top:14px;padding-top:12px}
+.pos-pedido-panel .pos-pagos-integrados h3{font-size:16px;margin:0 0 9px}
+.pos-pedido-panel .pos-pagos-integrados .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pos-pedido-panel .pos-pagos-integrados input,.pos-pedido-panel .pos-pagos-integrados select{width:100%;min-width:0}
+.pos-pedido-panel .pos-pagos-integrados button{width:100%;margin:8px 0}
+.pos-pedido-panel .pos-pagos-integrados ul{padding-left:18px;max-height:130px;overflow:auto}
+.pos-pedido-panel .pos-pagos-integrados .resultado{font-size:13px}
+@media(max-width:520px){.pos-pedido-panel .pos-pagos-integrados .grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 
@@ -334,21 +345,6 @@ h2 { margin-top: 28px; }
     <div id="mensajePOS" class="resultado"></div>
     <h3>Mesas y pedidos</h3>
     <div id="mesasPOS"></div>
-    <div class="card" id="gestionPedidosPOS">
-      <h3>Control de pedidos</h3>
-      <p class="muted">Consulta los pedidos registrados y actualiza su estado durante el servicio.</p>
-      <div class="fila-controles">
-        <label for="filtroEstadoPedidosPOS">Filtrar por estado</label>
-        <select id="filtroEstadoPedidosPOS" onchange="cargarPedidosPOS()">
-          <option value="activos">Pedidos activos</option><option value="todos">Todos los pedidos</option>
-          <option value="sent">Pendientes</option><option value="in_preparation">En preparación</option>
-          <option value="ready">Listos</option><option value="delivered">Entregados</option><option value="cancelled">Anulados</option>
-        </select>
-        <button type="button" class="secundario" onclick="cargarPedidosPOS()">Actualizar pedidos</button>
-      </div>
-      <div id="listaPedidosPOS"><p class="muted">Cargando pedidos...</p></div>
-      <p id="mensajeGestionPedidosPOS" class="resultado"></p>
-    </div>
     <div id="zonaCatalogoPOS" class="hidden">
       <div class="pos-cabecera">
         <div class="card">
@@ -358,24 +354,6 @@ h2 { margin-top: 28px; }
         </div>
       </div>
 
-      <div id="panelPagosCuentaPOS" class="card">
-        <h3>Cuenta y pagos</h3>
-        <div id="resumenCuentaPOS" class="resultado">Cargando cuenta...</div>
-        <div class="grid">
-          <div><label for="montoPagoPOS">Monto del abono ($)</label><input id="montoPagoPOS" type="number" min="1" step="1" placeholder="Ej. 10000"></div>
-          <div><label for="medioPagoPOS">Medio de pago</label><select id="medioPagoPOS">
-            <option value="efectivo">Efectivo</option><option value="debito">Débito</option>
-            <option value="credito">Crédito</option><option value="junaeb">Junaeb</option>
-            <option value="pluxee">Pluxee</option><option value="transferencia">Transferencia</option>
-            <option value="otro">Otro</option>
-          </select></div>
-        </div>
-        <label for="notaPagoPOS">Observación del pago (opcional)</label>
-        <input id="notaPagoPOS" type="text" placeholder="Referencia o detalle">
-        <button type="button" onclick="registrarPagoCuentaPOS()">Registrar abono</button>
-        <div id="historialPagosCuentaPOS"></div>
-        <p id="mensajePagoCuentaPOS" class="resultado"></p>
-      </div>
 
       <div class="pos-layout">
         <section class="pos-catalogo-panel">
@@ -391,6 +369,25 @@ h2 { margin-top: 28px; }
           <div class="carrito-pos">
             <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
             <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
+            <div id="panelPagosCuentaPOS" class="pos-pagos-integrados">
+                    <h3>Cuenta y pagos</h3>
+                    <div id="resumenCuentaPOS" class="resultado">Cargando cuenta...</div>
+                    <div class="grid">
+                      <div><label for="montoPagoPOS">Monto del abono ($)</label><input id="montoPagoPOS" type="number" min="1" step="1" placeholder="Ej. 10000"></div>
+                      <div><label for="medioPagoPOS">Medio de pago</label><select id="medioPagoPOS">
+                        <option value="efectivo">Efectivo</option><option value="debito">Débito</option>
+                        <option value="credito">Crédito</option><option value="junaeb">Junaeb</option>
+                        <option value="pluxee">Pluxee</option><option value="transferencia">Transferencia</option>
+                        <option value="otro">Otro</option>
+                      </select></div>
+                    </div>
+                    <label for="notaPagoPOS">Observación del pago (opcional)</label>
+                    <input id="notaPagoPOS" type="text" placeholder="Referencia o detalle">
+                    <button type="button" onclick="registrarPagoCuentaPOS()">Registrar abono</button>
+                    <div id="historialPagosCuentaPOS"></div>
+                    <p id="mensajePagoCuentaPOS" class="resultado"></p>
+                  </div>
+
             <label for="observacionPedidoPOS">Observaciones generales</label>
             <textarea id="observacionPedidoPOS" placeholder="Indicaciones generales (opcional)"></textarea>
             <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
@@ -872,7 +869,6 @@ async function cargarPOSInicial(mantenerCatalogo = false) {
     return `<button class="mesa-pos ${clase}" onclick="seleccionarMesaPOS('${nombre}')"><strong>${escapar(nombre)}</strong><span class="estado-pos">${estado}</span><small>${detalle}</small></button>`;
   }).join('');
   if (!mantenerCatalogo) document.getElementById('zonaCatalogoPOS').classList.add('hidden');
-  cargarPedidosPOS();
 }
 
 async function seleccionarMesaPOS(nombre) {
@@ -1203,7 +1199,6 @@ async function enviarPedidoPOS() {
 
     await actualizarResumenCuentaPOS();
     cargarPOSInicial(true);
-    cargarPedidosPOS();
     if (!fallidas.length) {
       salida.textContent = 'Pedido registrado e impreso correctamente. Número: ' + pedido.id;
     } else {
@@ -1293,54 +1288,7 @@ async function registrarPagoCuentaPOS() {
   await cargarPOSInicial();
 }
 
-// ======================================
-// ======================================
-// CONTROL DE PEDIDOS: ESTADOS E HISTORIAL
-const etiquetasEstadoPedidoPOS = {
-  sent: 'Pendiente', in_preparation: 'En preparación',
-  ready: 'Listo', delivered: 'Entregado', paid: 'Pagado', cancelled: 'Anulado'
-};
-
-async function cargarPedidosPOS() {
-  const cont = document.getElementById('listaPedidosPOS');
-  if (!cont) return;
-  cont.innerHTML = '<p class="muted">Cargando pedidos...</p>';
-  const filtro = document.getElementById('filtroEstadoPedidosPOS')?.value || 'activos';
-  let consulta = cliente.from('pos_orders')
-    .select('id,table_name,channel,people_count,status,total,notes,created_at,pos_order_items(id,product_name,quantity,unit_price,line_total,notes)')
-    .order('created_at', { ascending: false }).limit(100);
-  if (filtro === 'activos') consulta = consulta.in('status', ['sent','in_preparation','ready']);
-  else if (filtro !== 'todos') consulta = consulta.eq('status', filtro);
-  const { data, error } = await consulta;
-  if (error) { cont.textContent = 'No se pudieron cargar los pedidos: ' + error.message; return; }
-  if (!data?.length) { cont.innerHTML = '<p class="muted">No hay pedidos para este filtro.</p>'; return; }
-  cont.innerHTML = data.map(p => {
-    const fecha = new Date(p.created_at).toLocaleString('es-CL');
-    const detalle = (p.pos_order_items || []).map(i =>
-      `<li>${Number(i.quantity)} × ${escapar(i.product_name)}${i.notes ? ' — ' + escapar(i.notes) : ''}</li>`).join('');
-    const opciones = Object.entries(etiquetasEstadoPedidoPOS).map(([v,l]) =>
-      `<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('');
-    return `<article class="pedido-control-pos">
-      <div class="encabezado-pedido"><strong>${escapar(p.table_name)} · ${formatoMoneda(p.total)}</strong>
-      <span class="estado-pedido">${etiquetasEstadoPedidoPOS[p.status] || escapar(p.status)}</span></div>
-      <small>${fecha} · Pedido ${escapar(p.id)}${p.people_count ? ' · ' + p.people_count + ' personas' : ''}</small>
-      <ul>${detalle}</ul>${p.notes ? '<p><strong>Observaciones:</strong> '+escapar(p.notes)+'</p>' : ''}
-      <div class="acciones-pedido"><label>Estado <select id="estadoPedido_${p.id}">${opciones}</select></label>
-      <button type="button" onclick="actualizarEstadoPedidoPOS('${p.id}')">Guardar estado</button></div>
-    </article>`;
-  }).join('');
-}
-
-async function actualizarEstadoPedidoPOS(id) {
-  const selector = document.getElementById('estadoPedido_' + id);
-  const salida = document.getElementById('mensajeGestionPedidosPOS');
-  if (!selector) return;
-  const nuevoEstado = selector.value;
-  const { error } = await cliente.from('pos_orders').update({ status: nuevoEstado }).eq('id', id);
-  if (error) { salida.textContent = 'No se pudo actualizar el estado: ' + error.message; return; }
-  salida.textContent = 'Estado actualizado: ' + etiquetasEstadoPedidoPOS[nuevoEstado] + '.';
-  cargarPedidosPOS();
-}
+// Los pedidos se conservan vinculados a sus cuentas en Supabase.
 
 // RECETARIO PÚBLICO
 // ======================================
