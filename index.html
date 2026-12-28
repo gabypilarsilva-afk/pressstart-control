@@ -392,7 +392,7 @@ h2 { margin-top: 28px; }
           <div class="carrito-pos">
             <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
             <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
-            <button type="button" class="secundario" id="btnVerPrecuentaPOS" onclick="mostrarPrecuentaPOS()">Ver pre-cuenta</button>
+            <button type="button" class="secundario" id="btnVerPrecuentaPOS" onclick="imprimirPrecuentaPOS()">Imprimir pre-cuenta</button>
             <div class="pos-historial-pedidos">
               <h3>Pedidos enviados</h3>
               <div id="historialPedidosCuentaPOS"><p class="muted">Consultando pedidos...</p></div>
@@ -401,7 +401,7 @@ h2 { margin-top: 28px; }
                     <h3>Cuenta y pagos</h3>
                     <div id="resumenCuentaPOS" class="resultado">Cargando cuenta...</div>
                     <div class="grid">
-                      <div><label for="montoPagoPOS">Monto del abono ($)</label><input id="montoPagoPOS" type="number" min="1" step="1" placeholder="Ej. 10000"></div>
+                      <div><label for="montoPagoPOS">Monto total recibido ($)</label><input id="montoPagoPOS" type="number" min="1" step="1" placeholder="Ej. 19800"></div>
                       <div><label for="medioPagoPOS">Medio de pago</label><select id="medioPagoPOS">
                         <option value="efectivo">Efectivo</option><option value="debito">Débito</option>
                         <option value="credito">Crédito</option><option value="junaeb">Junaeb</option>
@@ -411,7 +411,8 @@ h2 { margin-top: 28px; }
                     </div>
                     <label for="notaPagoPOS">Observación del pago (opcional)</label>
                     <input id="notaPagoPOS" type="text" placeholder="Referencia o detalle">
-                    <button type="button" onclick="registrarPagoCuentaPOS()">Registrar abono</button>
+                    <p class="muted" id="ayudaMontoPagoPOS">Ingresa el total recibido. Si supera el saldo pendiente, la diferencia se registrará como propina.</p>
+                    <button type="button" id="btnCerrarCuentaPOS" onclick="registrarPagoCuentaPOS()">Cerrar cuenta</button>
                     <div id="historialPagosCuentaPOS"></div>
                     <p id="mensajePagoCuentaPOS" class="resultado"></p>
                   </div>
@@ -1405,7 +1406,7 @@ function construirTextoPrecuentaPOS(cuenta, pedidos, pagos) {
 
 async function imprimirPrecuentaPOS() {
   const contenido = document.getElementById('contenidoPrecuentaPOS');
-  const boton = document.querySelector('#modalPrecuentaPOS .acciones-precuenta button:last-child');
+  const boton = document.getElementById('btnVerPrecuentaPOS');
   if (!cuentaPOSActual) {
     alert('No hay una cuenta seleccionada.');
     return;
@@ -1439,7 +1440,7 @@ async function imprimirPrecuentaPOS() {
   } catch (error) {
     alert('No se pudo imprimir la pre-cuenta en BARRA: ' + (error.message || error));
   } finally {
-    if (boton) { boton.disabled = false; boton.textContent = 'Imprimir pre-cuenta en barra'; }
+    if (boton) { boton.disabled = false; boton.textContent = 'Imprimir pre-cuenta'; }
   }
 }
 
@@ -1470,53 +1471,96 @@ async function actualizarResumenCuentaPOS() {
     ' · ' + (cuenta.status === 'closed' ? 'Cuenta cerrada' : 'Cuenta abierta') +
     ' · Saldo: ' + formatoMoneda(saldo);
   const { data: pagos, error: errorPagos } = await cliente.from('pos_payments')
-    .select('amount,payment_method,notes,paid_at').eq('account_id', cuenta.id)
+    .select('amount,tip_amount,payment_method,notes,paid_at').eq('account_id', cuenta.id)
     .order('paid_at', {ascending:false});
   const historial = document.getElementById('historialPagosCuentaPOS');
   if (errorPagos) historial.textContent = 'No se pudo cargar el historial de pagos: ' + errorPagos.message;
   else historial.innerHTML = (pagos||[]).length
     ? '<strong>Abonos registrados</strong><ul>' + pagos.map(p =>
-      `<li>${new Date(p.paid_at).toLocaleString('es-CL')} · ${formatoMoneda(Number(p.amount))} · ${escapar(p.payment_method)}${p.notes ? ' · '+escapar(p.notes) : ''}</li>`
+      `<li>${new Date(p.paid_at).toLocaleString('es-CL')} · Venta: ${formatoMoneda(Number(p.amount))} · ${escapar(p.payment_method)}${Number(p.tip_amount)>0 ? ' · Propina: '+formatoMoneda(Number(p.tip_amount)) : ''}${p.notes ? ' · '+escapar(p.notes) : ''}</li>`
     ).join('') + '</ul>' : '<p class="muted">Aún no hay pagos registrados.</p>';
   const inputMonto = document.getElementById('montoPagoPOS');
-  const botonPago = document.querySelector('#panelPagosCuentaPOS button');
+  const botonPago = document.getElementById('btnCerrarCuentaPOS');
   if (inputMonto) { inputMonto.max = String(saldo); inputMonto.disabled = saldo <= 0 || cuenta.status === 'closed'; }
   if (botonPago) botonPago.disabled = saldo <= 0 || cuenta.status === 'closed';
+}
+
+async function cargarHistorialPagosCuentaPOS() {
+  if (!cuentaPOSActual) return;
+  const { data: pagos, error } = await cliente.from('pos_payments')
+    .select('amount,tip_amount,payment_method,notes,paid_at')
+    .eq('account_id', cuentaPOSActual.id)
+    .order('paid_at', {ascending:false});
+  const historial = document.getElementById('historialPagosCuentaPOS');
+  if (!historial) return;
+  if (error) {
+    historial.textContent = 'No se pudo cargar el historial de pagos: ' + error.message;
+    return;
+  }
+  historial.innerHTML = (pagos||[]).length
+    ? '<strong>Pagos registrados</strong><ul>' + pagos.map(p =>
+      `<li>${new Date(p.paid_at).toLocaleString('es-CL')} · ${formatoMoneda(Number(p.amount)||0)} · ${escapar(p.payment_method)}${Number(p.tip_amount)>0 ? ' · Propina: '+formatoMoneda(Number(p.tip_amount)) : ''}${p.notes ? ' · '+escapar(p.notes) : ''}</li>`
+    ).join('') + '</ul>'
+    : '<p class="muted">Aún no hay pagos registrados.</p>';
 }
 
 async function registrarPagoCuentaPOS() {
   const salida = document.getElementById('mensajePagoCuentaPOS');
   if (!cuentaPOSActual || cuentaPOSActual.status !== 'open') {
-    salida.textContent = 'No hay una cuenta abierta para registrar el pago.';
+    salida.textContent = 'No hay una cuenta abierta para cobrar.';
     return;
   }
-  const monto = Number(document.getElementById('montoPagoPOS').value);
-  const saldo = Number(cuentaPOSActual.balance)||0;
+  const montoRecibido = Number(document.getElementById('montoPagoPOS').value);
+  const saldo = Math.max(0, Number(cuentaPOSActual.balance)||0);
   const medio = document.getElementById('medioPagoPOS').value;
-  if (!Number.isFinite(monto) || monto <= 0) { salida.textContent = 'Ingresa un monto válido.'; return; }
-  if (monto > saldo) { salida.textContent = 'El abono no puede superar el saldo pendiente de ' + formatoMoneda(saldo) + '.'; return; }
-  const boton = document.querySelector('#panelPagosCuentaPOS button');
-  boton.disabled = true;
+  if (!Number.isFinite(montoRecibido) || montoRecibido <= 0) {
+    salida.textContent = 'Ingresa un monto recibido válido.';
+    return;
+  }
+  if (saldo <= 0) {
+    salida.textContent = 'Esta cuenta no tiene saldo pendiente.';
+    return;
+  }
+
+  // El importe aplicado a la cuenta nunca supera el saldo de consumo.
+  // El excedente se registra como propina independiente.
+  const montoVenta = Math.min(montoRecibido, saldo);
+  const propina = Math.max(0, montoRecibido - saldo);
+  const boton = document.getElementById('btnCerrarCuentaPOS');
+  if (boton) { boton.disabled = true; boton.textContent = 'Registrando pago...'; }
+
   const { error } = await cliente.from('pos_payments').insert({
-    account_id: cuentaPOSActual.id, amount: monto, payment_method: medio,
+    account_id: cuentaPOSActual.id,
+    amount: montoVenta,
+    tip_amount: propina,
+    payment_method: medio,
     notes: document.getElementById('notaPagoPOS').value.trim() || null
   });
+
   if (error) {
     salida.textContent = 'No se pudo registrar el pago: ' + error.message;
-    boton.disabled = false;
+    if (boton) { boton.disabled = false; boton.textContent = 'Cerrar cuenta'; }
     return;
   }
+
   document.getElementById('montoPagoPOS').value = '';
   document.getElementById('notaPagoPOS').value = '';
-  salida.textContent = 'Abono registrado correctamente.';
   await actualizarResumenCuentaPOS();
-  if (cuentaPOSActual.status === 'closed') {
-    salida.textContent = 'Pago completado. La cuenta quedó cerrada y la mesa está libre.';
+  await cargarHistorialPagosCuentaPOS();
+
+  if (cuentaPOSActual && cuentaPOSActual.status === 'closed') {
+    salida.textContent = 'Cuenta cerrada. Venta: ' + formatoMoneda(montoVenta) +
+      ' · Propina registrada: ' + formatoMoneda(propina) + '. La mesa quedó libre.';
     document.getElementById('zonaCatalogoPOS').classList.add('hidden');
     mesaSeleccionadaPOS = null;
     cuentaPOSActual = null;
+    await cargarPOSInicial();
+  } else {
+    salida.textContent = 'Pago parcial registrado: ' + formatoMoneda(montoVenta) +
+      (propina > 0 ? ' · Propina: ' + formatoMoneda(propina) : '') +
+      '. La cuenta sigue abierta con saldo pendiente.';
+    if (boton) { boton.disabled = false; boton.textContent = 'Cerrar cuenta'; }
   }
-  await cargarPOSInicial();
 }
 
 // Los pedidos se conservan vinculados a sus cuentas en Supabase.
