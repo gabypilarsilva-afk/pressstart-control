@@ -1329,8 +1329,12 @@ async function mostrarPrecuentaPOS() {
 }
 
 function construirTextoPrecuentaPOS(cuenta, pedidos, pagos) {
-  const ancho = 32;
+  const ancho = 42;
   const linea = '-'.repeat(ancho);
+  const ESC = '\x1B';
+  const GS = '\x1D';
+  const negrita = (on) => ESC + (on ? 'E\x01' : 'E\x00');
+  const doble = (on) => GS + (on ? '!\x11' : '!\x00');
   const centrar = (t) => {
     t = textoComandaPOS(t);
     return t.length >= ancho ? t.slice(0, ancho) : ' '.repeat(Math.floor((ancho-t.length)/2)) + t;
@@ -1348,40 +1352,53 @@ function construirTextoPrecuentaPOS(cuenta, pedidos, pagos) {
     if (actual) salida.push(actual);
     return salida;
   };
+  const dinero = (v) => formatoMoneda(Number(v)||0);
   const ahora = new Date().toLocaleString('es-CL');
   const datos = [
-    '\x1B@',
-    '\x1Ba\x01',
-    centrar('PRESSSTART') + '\n',
-    centrar('PRE-CUENTA') + '\n',
-    '\x1Ba\x00',
+    ESC + '@',
+    ESC + 'a\x01',
+    negrita(true), doble(true),
+    'PRESSSTART\n',
+    'PRE-CUENTA\n',
+    doble(false), negrita(false),
+    ESC + 'a\x00',
     linea + '\n',
-    'Mesa: ' + textoComandaPOS(cuenta.table_name) + '\n',
-    'Fecha: ' + textoComandaPOS(ahora) + '\n',
-    linea + '\n'
+    negrita(true), 'Mesa: ', negrita(false), textoComandaPOS(cuenta.table_name) + '\n',
+    negrita(true), 'Personas: ', negrita(false), String(cuenta.people_count || 'No informado') + '\n',
+    negrita(true), 'Fecha: ', negrita(false), textoComandaPOS(ahora) + '\n',
+    linea + '\n',
+    negrita(true), 'PRODUCTO', '\n', negrita(false)
   ];
   (pedidos || []).forEach(p => {
     (p.pos_order_items || []).forEach(item => {
       const nombre = `${Number(item.quantity)||0} x ${item.product_name}`;
-      envolver(nombre).forEach(t => datos.push(t + '\n'));
-      datos.push('  Precio unit.: ' + formatoMoneda(Number(item.unit_price)||0) + '\n');
-      if (item.notes) envolver('Nota: ' + item.notes).forEach(t => datos.push(t + '\n'));
+      envolver(nombre, ancho-2).forEach(t => datos.push('  ' + t + '\n'));
+      datos.push('     Precio unitario: ' + dinero(item.unit_price) + '\n');
+      if (item.notes) envolver('Indicacion: ' + item.notes, ancho-2).forEach(t => datos.push('  ' + t + '\n'));
+      datos.push('\n');
     });
   });
   const subtotal = (pedidos||[]).reduce((a,p)=>a+(Number(p.total)||0),0);
   const propinaSugerida = Math.round(subtotal * 0.10);
   const totalConPropina = subtotal + propinaSugerida;
   const pagado = (pagos||[]).reduce((a,p)=>a+(Number(p.amount)||0),0);
+  const saldo = Math.max(0, subtotal-pagado);
   datos.push(linea + '\n');
-  datos.push('SUBTOTAL: ' + formatoMoneda(subtotal) + '\n');
-  datos.push('PROPINA 10% SUGERIDA: ' + formatoMoneda(propinaSugerida) + '\n');
-  datos.push('TOTAL CON PROPINA: ' + formatoMoneda(totalConPropina) + '\n');
-  datos.push('ABONADO: ' + formatoMoneda(pagado) + '\n');
-  datos.push('SALDO (sin propina): ' + formatoMoneda(Math.max(0,subtotal-pagado)) + '\n');
+  datos.push(negrita(true), 'SUBTOTAL: '.padEnd(22) + dinero(subtotal) + '\n', negrita(false));
+  datos.push('PROPINA 10% SUGERIDA:\n');
+  datos.push(' '.repeat(22) + dinero(propinaSugerida) + '\n');
+  datos.push(linea + '\n');
+  datos.push(negrita(true), doble(true), 'TOTAL: ' + dinero(totalConPropina) + '\n', doble(false), negrita(false));
+  datos.push(linea + '\n');
+  datos.push('Pagos registrados:\n');
+  if (pagos && pagos.length) {
+    pagos.forEach(p => datos.push(textoComandaPOS(p.payment_method).toUpperCase() + ': ' + dinero(p.amount) + '\n'));
+  } else datos.push('Sin pagos registrados.\n');
+  datos.push('Abonado: ' + dinero(pagado) + '\n');
+  datos.push('Saldo pendiente: ' + dinero(saldo) + '\n');
   datos.push(linea + '\n');
   datos.push(centrar('DOCUMENTO INFORMATIVO') + '\n');
   datos.push(centrar('NO ES BOLETA TRIBUTARIA') + '\n');
-  // Avance de papel y corte automático igual que las comandas validadas.
   datos.push('\n', '\x1B\x64\x06', '\x1D\x56\x00');
   return datos.join('');
 }
