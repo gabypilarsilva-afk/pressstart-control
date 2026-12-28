@@ -230,6 +230,11 @@ h2 { margin-top: 28px; }
 .fila-controles { display:flex; flex-wrap:wrap; align-items:end; gap:10px; }
 @media (max-width:520px) { #mesasPOS { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
+
+.mesa-pos.ocupada{border:2px solid #b7791f;background:#fff8e8}
+.mesa-pos.preparacion{border:2px solid #1d4ed8;background:#eef4ff}
+#panelPagosCuentaPOS{margin:16px 0}
+#historialPagosCuentaPOS{margin-top:10px;font-size:.9rem}
 </style>
 </head>
 
@@ -315,6 +320,24 @@ h2 { margin-top: 28px; }
         <h3 id="tituloMesaPOS">Mesa</h3>
         <p id="detalleMesaPOS" class="muted"></p>
         <button class="secundario" onclick="volverMesasPOS()">Volver a mesas</button>
+      </div>
+      <div id="panelPagosCuentaPOS" class="card">
+        <h3>Cuenta y pagos</h3>
+        <div id="resumenCuentaPOS" class="resultado">Cargando cuenta...</div>
+        <div class="grid">
+          <div><label for="montoPagoPOS">Monto del abono ($)</label><input id="montoPagoPOS" type="number" min="1" step="1" placeholder="Ej. 10000"></div>
+          <div><label for="medioPagoPOS">Medio de pago</label><select id="medioPagoPOS">
+            <option value="efectivo">Efectivo</option><option value="debito">Débito</option>
+            <option value="credito">Crédito</option><option value="junaeb">Junaeb</option>
+            <option value="pluxee">Pluxee</option><option value="transferencia">Transferencia</option>
+            <option value="otro">Otro</option>
+          </select></div>
+        </div>
+        <label for="notaPagoPOS">Observación del pago (opcional)</label>
+        <input id="notaPagoPOS" type="text" placeholder="Referencia o detalle">
+        <button type="button" onclick="registrarPagoCuentaPOS()">Registrar abono</button>
+        <div id="historialPagosCuentaPOS"></div>
+        <p id="mensajePagoCuentaPOS" class="resultado"></p>
       </div>
       <h3>Catálogo por categorías</h3>
       <div id="catalogoPOS">Cargando catálogo...</div>
@@ -773,40 +796,86 @@ let mesaSeleccionadaPOS = null;
 let recetasCatalogoPOS = [];
 let carritoPOS = [];
 let ultimoPedidoParaReimpresionPOS = null;
+let cuentaPOSActual = null;
+let pagosCuentaPOS = [];
 
-async function cargarPOSInicial() {
+async function cargarPOSInicial(mantenerCatalogo = false) {
   const cont = document.getElementById('mesasPOS');
   if (!cont) return;
-  cont.innerHTML = mesasPOS.map(nombre => `
-    <button class="mesa-pos libre" onclick="seleccionarMesaPOS('${nombre.replace(/'/g, "\\'")}')">
-      <strong>${escapar(nombre)}</strong>
-      <span class="estado-pos">LIBRE</span>
-      <small>${nombre === 'UBER EATS' ? 'Pedidos de plataforma' : 'Mesa disponible'}</small>
-    </button>`).join('');
-  document.getElementById('zonaCatalogoPOS').classList.add('hidden');
+  cont.innerHTML = '<p class="muted">Consultando estado de mesas...</p>';
+  const { data: cuentas, error } = await cliente.from('pos_accounts')
+    .select('id,table_name,channel,people_count,status,opened_at,total_amount,paid_amount,balance')
+    .eq('status', 'open').eq('channel', 'local');
+  if (error) {
+    cont.innerHTML = '<p class="resultado">No se pudieron consultar las cuentas: ' + escapar(error.message) + '</p>';
+    return;
+  }
+  const abiertas = cuentas || [];
+  const { data: pedidos } = await cliente.from('pos_orders')
+    .select('table_name,status,account_id,created_at')
+    .in('status', ['sent','in_preparation','ready']).order('created_at', {ascending:false});
+  cont.innerHTML = mesasPOS.map(nombre => {
+    if (nombre === 'UBER EATS') return `<button class="mesa-pos libre" onclick="seleccionarMesaPOS('UBER EATS')"><strong>UBER EATS</strong><span class="estado-pos">CANAL DIGITAL</span><small>Registrar pedido de plataforma</small></button>`;
+    const cuenta = abiertas.find(c => c.table_name === nombre);
+    const pedidoActivo = cuenta && (pedidos || []).some(p => p.account_id === cuenta.id);
+    const estado = !cuenta ? 'LIBRE' : (pedidoActivo ? 'EN PREPARACIÓN' : 'OCUPADA');
+    const clase = !cuenta ? 'libre' : (pedidoActivo ? 'preparacion' : 'ocupada');
+    const detalle = cuenta ? `Saldo: ${formatoMoneda(Number(cuenta.balance)||0)}` : 'Mesa disponible';
+    return `<button class="mesa-pos ${clase}" onclick="seleccionarMesaPOS('${nombre}')"><strong>${escapar(nombre)}</strong><span class="estado-pos">${estado}</span><small>${detalle}</small></button>`;
+  }).join('');
+  if (!mantenerCatalogo) document.getElementById('zonaCatalogoPOS').classList.add('hidden');
   cargarPedidosPOS();
 }
 
-function seleccionarMesaPOS(nombre) {
+async function seleccionarMesaPOS(nombre) {
+  let cuenta = null;
   let personas = null;
-  if (nombre !== 'UBER EATS') {
-    const respuesta = prompt('¿Cuántas personas ocuparán la mesa ' + nombre + '?');
-    if (respuesta === null) return;
-    personas = Number(respuesta);
-    if (!Number.isInteger(personas) || personas < 1) {
-      alert('Ingresa una cantidad válida de personas.');
-      return;
+  if (nombre === 'UBER EATS') {
+    // Cada pedido de plataforma utiliza una cuenta independiente.
+    const respuesta = prompt('¿Cuántas personas corresponden al pedido Uber Eats? (opcional, deja vacío si no aplica)');
+    if (respuesta !== null && respuesta.trim() !== '') {
+      personas = Number(respuesta);
+      if (!Number.isInteger(personas) || personas < 1) { alert('Ingresa una cantidad válida o deja el campo vacío.'); return; }
+    }
+    const { data, error } = await cliente.from('pos_accounts').insert({
+      table_name: 'UBER EATS', channel: 'uber_eats', people_count: personas,
+      status: 'open', total_amount: 0, paid_amount: 0, balance: 0
+    }).select('*').single();
+    if (error) { alert('No se pudo abrir la cuenta Uber Eats: ' + error.message); return; }
+    cuenta = data;
+  } else {
+    const { data: existentes, error } = await cliente.from('pos_accounts')
+      .select('*').eq('table_name', nombre).eq('channel', 'local').eq('status', 'open')
+      .order('opened_at', {ascending:false}).limit(1);
+    if (error) { alert('No se pudo consultar la mesa: ' + error.message); return; }
+    cuenta = existentes && existentes[0] ? existentes[0] : null;
+    if (cuenta) {
+      personas = Number(cuenta.people_count) || null;
+    } else {
+      const respuesta = prompt('¿Cuántas personas ocuparán la mesa ' + nombre + '?');
+      if (respuesta === null) return;
+      personas = Number(respuesta);
+      if (!Number.isInteger(personas) || personas < 1) { alert('Ingresa una cantidad válida de personas.'); return; }
+      const { data, error: errorCuenta } = await cliente.from('pos_accounts').insert({
+        table_name: nombre, channel: 'local', people_count: personas,
+        status: 'open', total_amount: 0, paid_amount: 0, balance: 0
+      }).select('*').single();
+      if (errorCuenta) { alert('No se pudo abrir la cuenta: ' + errorCuenta.message); return; }
+      cuenta = data;
     }
   }
-  mesaSeleccionadaPOS = { nombre, personas };
+  cuentaPOSActual = cuenta;
+  mesaSeleccionadaPOS = { nombre, personas, account_id: cuenta.id };
   carritoPOS = [];
   document.getElementById('tituloMesaPOS').textContent = nombre;
-  document.getElementById('detalleMesaPOS').textContent = nombre === 'UBER EATS'
-    ? 'Canal de ingreso de pedidos Uber Eats.'
-    : 'Personas: ' + personas;
+  document.getElementById('detalleMesaPOS').textContent =
+    (nombre === 'UBER EATS' ? 'Cuenta independiente Uber Eats.' : 'Personas: ' + personas) +
+    ' · Cuenta abierta · Saldo: ' + formatoMoneda(Number(cuenta.balance)||0);
   document.getElementById('observacionPedidoPOS').value = '';
   document.getElementById('mensajePedidoPOS').textContent = '';
   document.getElementById('zonaCatalogoPOS').classList.remove('hidden');
+  document.getElementById('panelPagosCuentaPOS').classList.toggle('hidden', nombre === 'UBER EATS');
+  await actualizarResumenCuentaPOS();
   renderizarCarritoPOS();
   cargarCatalogoPOS();
 }
@@ -816,6 +885,8 @@ function volverMesasPOS() {
   mesaSeleccionadaPOS = null;
   carritoPOS = [];
   document.getElementById('zonaCatalogoPOS').classList.add('hidden');
+  cuentaPOSActual = null;
+  cargarPOSInicial();
 }
 
 async function cargarCatalogoPOS() {
@@ -1003,6 +1074,7 @@ async function enviarPedidoPOS() {
   const total = productosPedido.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
   const payload = {
     table_name: mesaNombre,
+    account_id: mesaSeleccionadaPOS.account_id,
     channel: mesaNombre === 'UBER EATS' ? 'uber_eats' : 'local',
     people_count: mesaSeleccionadaPOS.personas,
     status: 'sent',
@@ -1047,6 +1119,8 @@ async function enviarPedidoPOS() {
       pedido.id, mesaNombre, productosPedido, observacionGeneral
     );
 
+    await actualizarResumenCuentaPOS();
+    cargarPOSInicial(true);
     cargarPedidosPOS();
     if (!fallidas.length) {
       salida.textContent = 'Pedido registrado e impreso correctamente. Número: ' + pedido.id;
@@ -1065,6 +1139,79 @@ async function enviarPedidoPOS() {
   }
 }
 
+// ======================================
+// CUENTAS Y PAGOS PARCIALES - ETAPA 6
+async function actualizarResumenCuentaPOS() {
+  if (!cuentaPOSActual) return;
+  const { data: cuenta, error } = await cliente.from('pos_accounts').select('*').eq('id', cuentaPOSActual.id).single();
+  if (error) {
+    document.getElementById('resumenCuentaPOS').textContent = 'No se pudo actualizar la cuenta: ' + error.message;
+    return;
+  }
+  cuentaPOSActual = cuenta;
+  const total = Number(cuenta.total_amount)||0;
+  const pagado = Number(cuenta.paid_amount)||0;
+  const saldo = Number(cuenta.balance)||0;
+  document.getElementById('resumenCuentaPOS').innerHTML =
+    `<strong>Total cuenta:</strong> ${formatoMoneda(total)}<br>`+
+    `<strong>Total abonado:</strong> ${formatoMoneda(pagado)}<br>`+
+    `<strong>Saldo pendiente:</strong> ${formatoMoneda(saldo)}<br>`+
+    `<strong>Estado:</strong> ${cuenta.status === 'closed' ? 'PAGADA Y CERRADA' : 'ABIERTA'}`;
+  document.getElementById('detalleMesaPOS').textContent =
+    (cuenta.channel === 'uber_eats' ? 'Cuenta independiente Uber Eats.' : 'Personas: ' + cuenta.people_count) +
+    ' · ' + (cuenta.status === 'closed' ? 'Cuenta cerrada' : 'Cuenta abierta') +
+    ' · Saldo: ' + formatoMoneda(saldo);
+  const { data: pagos, error: errorPagos } = await cliente.from('pos_payments')
+    .select('amount,payment_method,notes,paid_at').eq('account_id', cuenta.id)
+    .order('paid_at', {ascending:false});
+  const historial = document.getElementById('historialPagosCuentaPOS');
+  if (errorPagos) historial.textContent = 'No se pudo cargar el historial de pagos: ' + errorPagos.message;
+  else historial.innerHTML = (pagos||[]).length
+    ? '<strong>Abonos registrados</strong><ul>' + pagos.map(p =>
+      `<li>${new Date(p.paid_at).toLocaleString('es-CL')} · ${formatoMoneda(Number(p.amount))} · ${escapar(p.payment_method)}${p.notes ? ' · '+escapar(p.notes) : ''}</li>`
+    ).join('') + '</ul>' : '<p class="muted">Aún no hay pagos registrados.</p>';
+  const inputMonto = document.getElementById('montoPagoPOS');
+  const botonPago = document.querySelector('#panelPagosCuentaPOS button');
+  if (inputMonto) { inputMonto.max = String(saldo); inputMonto.disabled = saldo <= 0 || cuenta.status === 'closed'; }
+  if (botonPago) botonPago.disabled = saldo <= 0 || cuenta.status === 'closed';
+}
+
+async function registrarPagoCuentaPOS() {
+  const salida = document.getElementById('mensajePagoCuentaPOS');
+  if (!cuentaPOSActual || cuentaPOSActual.status !== 'open') {
+    salida.textContent = 'No hay una cuenta abierta para registrar el pago.';
+    return;
+  }
+  const monto = Number(document.getElementById('montoPagoPOS').value);
+  const saldo = Number(cuentaPOSActual.balance)||0;
+  const medio = document.getElementById('medioPagoPOS').value;
+  if (!Number.isFinite(monto) || monto <= 0) { salida.textContent = 'Ingresa un monto válido.'; return; }
+  if (monto > saldo) { salida.textContent = 'El abono no puede superar el saldo pendiente de ' + formatoMoneda(saldo) + '.'; return; }
+  const boton = document.querySelector('#panelPagosCuentaPOS button');
+  boton.disabled = true;
+  const { error } = await cliente.from('pos_payments').insert({
+    account_id: cuentaPOSActual.id, amount: monto, payment_method: medio,
+    notes: document.getElementById('notaPagoPOS').value.trim() || null
+  });
+  if (error) {
+    salida.textContent = 'No se pudo registrar el pago: ' + error.message;
+    boton.disabled = false;
+    return;
+  }
+  document.getElementById('montoPagoPOS').value = '';
+  document.getElementById('notaPagoPOS').value = '';
+  salida.textContent = 'Abono registrado correctamente.';
+  await actualizarResumenCuentaPOS();
+  if (cuentaPOSActual.status === 'closed') {
+    salida.textContent = 'Pago completado. La cuenta quedó cerrada y la mesa está libre.';
+    document.getElementById('zonaCatalogoPOS').classList.add('hidden');
+    mesaSeleccionadaPOS = null;
+    cuentaPOSActual = null;
+  }
+  await cargarPOSInicial();
+}
+
+// ======================================
 // ======================================
 // CONTROL DE PEDIDOS: ESTADOS E HISTORIAL
 const etiquetasEstadoPedidoPOS = {
