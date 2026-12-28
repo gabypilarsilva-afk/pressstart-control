@@ -300,7 +300,7 @@ h2 { margin-top: 28px; }
         <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
         <p id="mensajePedidoPOS" class="resultado"></p>
       </div>
-      <p class="muted">El pedido se registra solamente al presionar «Enviar pedido». Esta etapa no imprime comandas ni descuenta inventario.</p>
+      <p class="muted">El pedido se registra solamente al presionar «Enviar pedido». Esta etapa registra el pedido. La impresión automática se conectará en la siguiente etapa.</p>
     </div>
   </section>
 
@@ -581,6 +581,13 @@ h2 { margin-top: 28px; }
         <option value="other">Otros</option>
       </select>
 
+      <label>Área de preparación</label>
+      <select id="areaPreparacion">
+        <option value="cocina">Cocina</option>
+        <option value="barra">Barra</option>
+      </select>
+      <p class="muted">Define en qué sector se prepara este producto y a qué impresora se enviará su comanda.</p>
+
       <div class="grid">
         <div>
           <label>Rendimiento</label>
@@ -787,7 +794,7 @@ async function cargarCatalogoPOS() {
   cont.textContent = 'Cargando recetas activas...';
   const { data, error } = await cliente
     .from('recipes')
-    .select('id,name,category,sale_price,active')
+    .select('id,name,category,sale_price,prep_area,active')
     .eq('active', true)
     .order('name');
   if (error) {
@@ -817,7 +824,7 @@ function agregarProductoPOS(id) {
   if (!receta) return;
   const existente = carritoPOS.find(x => x.recipe_id === id);
   if (existente) existente.quantity += 1;
-  else carritoPOS.push({ recipe_id:id, name:receta.name, unit_price:Number(receta.sale_price)||0, quantity:1, notes:'' });
+  else carritoPOS.push({ recipe_id:id, name:receta.name, unit_price:Number(receta.sale_price)||0, prep_area:receta.prep_area || 'cocina', quantity:1, notes:'' });
   renderizarCarritoPOS();
 }
 
@@ -1333,7 +1340,7 @@ async function cargarRecetasAdmin() {
 
   const { data, error } = await cliente
     .from('recipes')
-    .select('id,name,category,yield_quantity,yield_unit,sale_price,active')
+    .select('id,name,category,prep_area,yield_quantity,yield_unit,sale_price,active')
     .order('name');
 
   if (error) {
@@ -1357,7 +1364,7 @@ function filtrarRecetasAdmin() {
   cont.innerHTML = lista.length ? lista.map(r => `
     <div class="card">
       <strong>${escapar(r.name)}</strong>
-      <p class="muted">${escapar(nombreCategoria(r.category))} · ${escapar(r.yield_quantity)} ${escapar(r.yield_unit || '')}</p>
+      <p class="muted">${escapar(nombreCategoria(r.category))} · ${r.prep_area === 'barra' ? 'Barra' : 'Cocina'} · ${escapar(r.yield_quantity)} ${escapar(r.yield_unit || '')}</p>
       <p>Precio de venta: <b>${formatoMoneda(r.sale_price)}</b></p>
       <p class="muted">Estado: ${r.active ? 'Activa' : 'Inactiva'}</p>
       <button onclick="editarReceta('${r.id}')">Editar</button>
@@ -1400,6 +1407,7 @@ async function editarReceta(id) {
   document.getElementById('recetaId').value = receta.id;
   document.getElementById('nombre').value = receta.name || '';
   document.getElementById('categoria').value = receta.category || 'other';
+  document.getElementById('areaPreparacion').value = receta.prep_area || 'cocina';
   document.getElementById('rendimiento').value = receta.yield_quantity ?? 1;
   document.getElementById('unidad').value = receta.yield_unit || 'porción';
   document.getElementById('precioVenta').value = receta.sale_price ?? 0;
@@ -1451,6 +1459,7 @@ function limpiarFormularioReceta() {
     document.getElementById(id).value = '';
   });
   document.getElementById('categoria').value = 'hamburger';
+  document.getElementById('areaPreparacion').value = 'cocina';
   document.getElementById('rendimiento').value = '1';
   document.getElementById('unidad').value = 'porción';
   document.getElementById('precioVenta').value = '0';
@@ -1667,6 +1676,7 @@ async function guardarReceta() {
   const payload = {
     name: nombre,
     category: document.getElementById('categoria').value,
+    prep_area: document.getElementById('areaPreparacion').value,
     yield_quantity: rend,
     yield_unit: document.getElementById('unidad').value.trim() || 'porción',
     sale_price: precio,
