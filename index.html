@@ -235,6 +235,40 @@ h2 { margin-top: 28px; }
 .mesa-pos.preparacion{border:2px solid #1d4ed8;background:#eef4ff}
 #panelPagosCuentaPOS{margin:16px 0}
 #historialPagosCuentaPOS{margin-top:10px;font-size:.9rem}
+
+/* POS reorganizado: catálogo a la izquierda y pedido fijo a la derecha */
+.pos-cabecera {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pos-cabecera .card {flex:1;margin:8px 0}
+.pos-layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,.9fr);gap:18px;align-items:start;margin-top:14px}
+.pos-catalogo-panel,.pos-pedido-panel {background:#fff;border:1px solid #d9dce8;border-radius:14px;padding:16px;min-width:0}
+.pos-pedido-panel {position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.pos-categorias {display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}
+.pos-categoria-btn {background:#f0f0e7;color:#001166;border:1px solid #c9cede;border-radius:10px;padding:10px 14px;margin:0;font-weight:700}
+.pos-categoria-btn.activa {background:#001166;color:#fff;border-color:#001166}
+#catalogoPOS {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.producto-pos {background:#fff;border:1px solid #d9dce8;border-radius:12px;padding:14px;min-height:140px;display:flex;flex-direction:column;gap:8px;box-shadow:0 2px 8px rgba(0,17,102,.04)}
+.producto-pos strong {font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.producto-pos .precio-producto {font-weight:700;margin-top:auto}
+.producto-pos button {width:100%;margin:0}
+.pos-pedido-panel .carrito-pos {border:0;padding:0;margin:0;background:transparent}
+.pos-pedido-panel h3 {margin-top:0}
+.pos-pedido-panel .total-pos {font-size:22px;font-weight:800;padding:14px 0;border-top:1px solid #e2e4ec;margin-top:10px}
+.pos-pedido-panel #btnEnviarPedido {width:100%;padding:15px;font-weight:800;font-size:16px;margin:12px 0 4px}
+.pos-pedido-panel #observacionPedidoPOS {min-height:72px}
+.pos-cantidad {display:flex;align-items:center;gap:8px}
+.pos-cantidad button {padding:6px 11px;margin:0}
+@media(max-width:850px) {
+ .pos-layout {grid-template-columns:1fr}
+ .pos-pedido-panel {position:static;max-height:none;order:2}
+ .pos-catalogo-panel {order:1}
+}
+@media(max-width:520px) {
+ .pos-catalogo-panel,.pos-pedido-panel {padding:12px}
+ #catalogoPOS {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .producto-pos {padding:11px;min-height:130px}
+ .pos-categoria-btn {padding:9px 10px;font-size:13px}
+}
+
 </style>
 </head>
 
@@ -316,11 +350,14 @@ h2 { margin-top: 28px; }
       <p id="mensajeGestionPedidosPOS" class="resultado"></p>
     </div>
     <div id="zonaCatalogoPOS" class="hidden">
-      <div class="card">
-        <h3 id="tituloMesaPOS">Mesa</h3>
-        <p id="detalleMesaPOS" class="muted"></p>
-        <button class="secundario" onclick="volverMesasPOS()">Volver a mesas</button>
+      <div class="pos-cabecera">
+        <div class="card">
+          <h3 id="tituloMesaPOS">Mesa</h3>
+          <p id="detalleMesaPOS" class="muted"></p>
+          <button class="secundario" onclick="volverMesasPOS()">Volver a mesas</button>
+        </div>
       </div>
+
       <div id="panelPagosCuentaPOS" class="card">
         <h3>Cuenta y pagos</h3>
         <div id="resumenCuentaPOS" class="resultado">Cargando cuenta...</div>
@@ -339,18 +376,29 @@ h2 { margin-top: 28px; }
         <div id="historialPagosCuentaPOS"></div>
         <p id="mensajePagoCuentaPOS" class="resultado"></p>
       </div>
-      <h3>Catálogo por categorías</h3>
-      <div id="catalogoPOS">Cargando catálogo...</div>
-      <div class="carrito-pos">
-        <h3>Pedido actual</h3>
-        <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
-        <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
-        <label for="observacionPedidoPOS">Observaciones generales del pedido</label>
-        <textarea id="observacionPedidoPOS" placeholder="Indicaciones generales (opcional)"></textarea>
-        <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
-        <p id="mensajePedidoPOS" class="resultado"></p>
+
+      <div class="pos-layout">
+        <section class="pos-catalogo-panel">
+          <h3>Selecciona productos</h3>
+          <p class="muted">Elige una categoría y agrega productos al pedido.</p>
+          <div id="categoriasPOS" class="pos-categorias"></div>
+          <div id="catalogoPOS">Cargando catálogo...</div>
+        </section>
+
+        <aside class="pos-pedido-panel">
+          <h3>Pedido actual</h3>
+          <p id="subtituloPedidoPOS" class="muted">Los productos que selecciones aparecerán aquí.</p>
+          <div class="carrito-pos">
+            <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
+            <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
+            <label for="observacionPedidoPOS">Observaciones generales</label>
+            <textarea id="observacionPedidoPOS" placeholder="Indicaciones generales (opcional)"></textarea>
+            <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
+            <p id="mensajePedidoPOS" class="resultado"></p>
+          </div>
+        </aside>
       </div>
-      <p class="muted">El pedido se registra solamente al presionar «Enviar pedido». El pedido se guarda y las comandas se envían automáticamente a Cocina y Barra según el área de preparación.</p>
+      <p class="muted">Al enviar, el pedido se guarda y las comandas se imprimen automáticamente en Cocina y/o Barra según el área de preparación.</p>
     </div>
   </section>
 
@@ -867,6 +915,7 @@ async function seleccionarMesaPOS(nombre) {
   cuentaPOSActual = cuenta;
   mesaSeleccionadaPOS = { nombre, personas, account_id: cuenta.id };
   carritoPOS = [];
+  categoriaActivaPOS = 'all';
   document.getElementById('tituloMesaPOS').textContent = nombre;
   document.getElementById('detalleMesaPOS').textContent =
     (nombre === 'UBER EATS' ? 'Cuenta independiente Uber Eats.' : 'Personas: ' + personas) +
@@ -889,8 +938,11 @@ function volverMesasPOS() {
   cargarPOSInicial();
 }
 
+let categoriaActivaPOS = 'all';
+
 async function cargarCatalogoPOS() {
   const cont = document.getElementById('catalogoPOS');
+  const categoriasCont = document.getElementById('categoriasPOS');
   cont.textContent = 'Cargando recetas activas...';
   const { data, error } = await cliente
     .from('recipes')
@@ -904,21 +956,44 @@ async function cargarCatalogoPOS() {
   }
   recetasCatalogoPOS = (data || []).filter(r => ['hamburger','sandwich','beverage','promotion','other'].includes(r.category));
   const categoriasPermitidas = [
+    { key: 'all', label: 'Todos' },
     { key: 'hamburger', label: 'Hamburguesas' },
     { key: 'sandwich', label: 'Sándwiches' },
     { key: 'beverage', label: 'Bebestibles' },
     { key: 'promotion', label: 'Promociones' },
     { key: 'other', label: 'Otros' }
   ];
-  cont.innerHTML = categoriasPermitidas.map(cat => {
-    const productos = recetasCatalogoPOS.filter(r => r.category === cat.key);
-    if (!productos.length) return '';
-    return `<section class="categoria-pos"><h3>${cat.label}</h3><div class="grid">${productos.map(r => `
-      <div class="producto-pos"><strong>${escapar(r.name)}</strong><span>${formatoMoneda(r.sale_price)}</span>
-      <button onclick="agregarProductoPOS('${r.id}')">Agregar</button></div>`).join('')}</div></section>`;
-  }).join('') || '<p>No hay recetas activas con categorías disponibles para el POS.</p>';
+  const categoriasConProductos = categoriasPermitidas.filter(cat =>
+    cat.key === 'all' || recetasCatalogoPOS.some(r => r.category === cat.key)
+  );
+  if (!categoriasConProductos.some(c => c.key === categoriaActivaPOS)) categoriaActivaPOS = 'all';
+  categoriasCont.innerHTML = categoriasConProductos.map(cat =>
+    `<button type="button" class="pos-categoria-btn ${cat.key === categoriaActivaPOS ? 'activa' : ''}" onclick="cambiarCategoriaPOS('${cat.key}')">${cat.label}</button>`
+  ).join('');
+  renderizarCatalogoCategoriaPOS();
 }
 
+function cambiarCategoriaPOS(categoria) {
+  categoriaActivaPOS = categoria;
+  document.querySelectorAll('#categoriasPOS .pos-categoria-btn').forEach(btn => {
+    btn.classList.toggle('activa', btn.getAttribute('onclick') === `cambiarCategoriaPOS('${categoria}')`);
+  });
+  renderizarCatalogoCategoriaPOS();
+}
+
+function renderizarCatalogoCategoriaPOS() {
+  const cont = document.getElementById('catalogoPOS');
+  if (!cont) return;
+  const productos = categoriaActivaPOS === 'all'
+    ? recetasCatalogoPOS
+    : recetasCatalogoPOS.filter(r => r.category === categoriaActivaPOS);
+  cont.innerHTML = productos.map(r => `
+    <article class="producto-pos">
+      <strong>${escapar(r.name)}</strong>
+      <span class="precio-producto">${formatoMoneda(r.sale_price)}</span>
+      <button type="button" onclick="agregarProductoPOS('${r.id}')">+ Agregar</button>
+    </article>`).join('') || '<p class="muted">No hay productos en esta categoría.</p>';
+}
 function agregarProductoPOS(id) {
   const receta = recetasCatalogoPOS.find(r => r.id === id);
   if (!receta) return;
@@ -946,13 +1021,20 @@ function renderizarCarritoPOS() {
   const totalEl = document.getElementById('totalPedidoPOS');
   const boton = document.getElementById('btnEnviarPedido');
   if (!cont || !totalEl || !boton) return;
-  if (!carritoPOS.length) cont.innerHTML = '<p class="muted">Aún no agregas productos.</p>';
-  else cont.innerHTML = carritoPOS.map(x => `
-    <div class="linea-carrito">
-      <div><strong>${escapar(x.name)}</strong><br><small>${formatoMoneda(x.unit_price)} c/u · Subtotal: ${formatoMoneda(x.unit_price*x.quantity)}</small>
-      <textarea placeholder="Indicaciones para este producto (opcional)" onchange="actualizarNotaLineaPOS('${x.recipe_id}', this.value)">${escapar(x.notes)}</textarea></div>
-      <div class="controles-cantidad"><button class="secundario" onclick="cambiarCantidadPOS('${x.recipe_id}',-1)">−</button><strong>${x.quantity}</strong><button onclick="cambiarCantidadPOS('${x.recipe_id}',1)">+</button></div>
-    </div>`).join('');
+  const subtitulo = document.getElementById('subtituloPedidoPOS');
+  if (!carritoPOS.length) {
+    cont.innerHTML = '<p class="muted">Aún no agregas productos.</p>';
+    if (subtitulo) subtitulo.textContent = 'Los productos que selecciones aparecerán aquí.';
+  } else {
+    const unidades = carritoPOS.reduce((sum,x) => sum + x.quantity, 0);
+    if (subtitulo) subtitulo.textContent = unidades + (unidades === 1 ? ' producto seleccionado' : ' productos seleccionados');
+    cont.innerHTML = carritoPOS.map(x => `
+      <div class="linea-carrito">
+        <div><strong>${escapar(x.name)}</strong><br><small>${formatoMoneda(x.unit_price)} c/u · Subtotal: ${formatoMoneda(x.unit_price*x.quantity)}</small>
+        <textarea placeholder="Indicaciones para este producto (opcional)" onchange="actualizarNotaLineaPOS('${x.recipe_id}', this.value)">${escapar(x.notes)}</textarea></div>
+        <div class="controles-cantidad pos-cantidad"><button type="button" class="secundario" onclick="cambiarCantidadPOS('${x.recipe_id}',-1)">−</button><strong>${x.quantity}</strong><button type="button" onclick="cambiarCantidadPOS('${x.recipe_id}',1)">+</button></div>
+      </div>`).join('');
+  }
   const total = carritoPOS.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
   totalEl.textContent = 'Total: ' + formatoMoneda(total);
   boton.disabled = !carritoPOS.length || !mesaSeleccionadaPOS;
