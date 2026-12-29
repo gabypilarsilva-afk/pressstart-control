@@ -331,6 +331,19 @@ h2 { margin-top: 28px; }
 .detalle-cierre-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .cierre-historico-item button{margin-top:8px}
 
+
+/* Etapa 10: dashboard administrativo */
+.dashboard-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;background:#fff;border:1px solid #d9dce8;border-radius:12px;padding:14px;margin:14px 0}
+.dashboard-filtros label{font-size:13px}.dashboard-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:16px 0}
+.dashboard-kpi{background:#fff;border:1px solid #d9dce8;border-radius:12px;padding:16px;min-width:0}
+.dashboard-kpi small{display:block;color:#5d6478;margin-bottom:8px}.dashboard-kpi strong{font-size:clamp(20px,3vw,27px);overflow-wrap:anywhere}
+.dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0}
+.dashboard-panel{background:#fff;border:1px solid #d9dce8;border-radius:12px;padding:16px;min-width:0}.dashboard-panel h3{margin-top:0}
+.dashboard-bar-row{display:grid;grid-template-columns:minmax(80px,1fr) minmax(70px,2fr) auto;gap:9px;align-items:center;margin:11px 0;font-size:13px}
+.dashboard-bar-track{height:12px;border-radius:20px;background:#e8eaf4;overflow:hidden}.dashboard-bar-fill{height:100%;background:#001166;border-radius:20px;min-width:2px}
+.dashboard-tabla{width:100%;border-collapse:collapse;font-size:13px}.dashboard-tabla th,.dashboard-tabla td{text-align:left;padding:9px 6px;border-bottom:1px solid #e2e4ec}.dashboard-tabla th:last-child,.dashboard-tabla td:last-child{text-align:right}.dashboard-vacio{color:#666;font-size:13px}
+@media(max-width:520px){.dashboard-bar-row{grid-template-columns:75px minmax(45px,1fr) auto;font-size:12px}.dashboard-panel{padding:12px}}
+
 </style>
 </head>
 
@@ -380,6 +393,7 @@ h2 { margin-top: 28px; }
   <button onclick="cerrarSesion()">Cerrar sesión</button>
 
   <div>
+    <button onclick="mostrarPanel('panel-dashboard')">Dashboard</button>
     <button onclick="mostrarPanel('panel-pos')">POS</button>
     <button onclick="mostrarPanel('panel-materias')">Materias primas</button>
     <button onclick="mostrarPanel('panel-recetas')">Recetas</button>
@@ -389,6 +403,33 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-cierre-caja')">Cierre de caja</button>
   </div>
 
+
+  <!-- ETAPA 10: DASHBOARD DE VENTAS Y RENDIMIENTO -->
+  <section id="panel-dashboard" class="hidden">
+    <h2>Dashboard de ventas y rendimiento</h2>
+    <p class="muted">Indicadores calculados desde cuentas cerradas. Cada atención se contabiliza una sola vez; los pedidos y pagos se utilizan para desgloses, no se suman nuevamente a las ventas.</p>
+    <div class="dashboard-filtros">
+      <div><label for="dashboardDesde">Desde</label><input type="date" id="dashboardDesde"></div>
+      <div><label for="dashboardHasta">Hasta</label><input type="date" id="dashboardHasta"></div>
+      <div><label for="dashboardCanal">Canal</label><select id="dashboardCanal"><option value="todos">Todos los canales</option><option value="local">Atención local</option><option value="uber_eats">Uber Eats</option></select></div>
+      <div><button type="button" onclick="cargarDashboardPOS()">Actualizar indicadores</button></div>
+    </div>
+    <div id="dashboardMensaje" class="resultado muted">Selecciona un período y actualiza.</div>
+    <div id="dashboardKPIs" class="dashboard-kpis"></div>
+    <div class="dashboard-grid">
+      <div class="dashboard-panel"><h3>Ventas por día</h3><div id="dashboardVentasDiarias"></div></div>
+      <div class="dashboard-panel"><h3>Ventas por medio de pago</h3><div id="dashboardMediosPago"></div></div>
+    </div>
+    <div class="dashboard-grid">
+      <div class="dashboard-panel"><h3>Productos más vendidos</h3><div id="dashboardMasVendidos"></div></div>
+      <div class="dashboard-panel"><h3>Productos menos vendidos</h3><div id="dashboardMenosVendidos"></div></div>
+    </div>
+    <div class="dashboard-grid">
+      <div class="dashboard-panel"><h3>Rendimiento por canal</h3><div id="dashboardCanales"></div></div>
+      <div class="dashboard-panel"><h3>Resumen de atención</h3><div id="dashboardAtencion"></div></div>
+    </div>
+    <p class="muted">Nota: el tiempo de atención se calcula entre apertura y cierre de cada cuenta. Las ventas corresponden al total de consumo de las cuentas cerradas; propinas se muestran por separado.</p>
+  </section>
 
   <!-- PUNTO DE VENTA: ETAPA INICIAL -->
   <section id="panel-pos" class="hidden">
@@ -909,11 +950,12 @@ function nombreCategoria(categoria) {
 // ======================================
 
 function mostrarPanel(id) {
-  ['panel-pos','panel-materias','panel-recetas','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
+  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
     const panel = document.getElementById(panelId);
     if (panel) panel.classList.toggle('hidden', id !== panelId);
   });
 
+  if (id === 'panel-dashboard') prepararDashboardPOS();
   if (id === 'panel-pos') cargarPOSInicial();
   if (id === 'panel-materias') cargarMaterias();
   if (id === 'panel-recetas') cargarPanelRecetas();
@@ -1834,6 +1876,113 @@ async function marcarCierreRevisadoPOS(cierreId) {
 
 function cerrarDetalleCierrePOS(){
   document.getElementById('modalDetalleCierrePOS').classList.add('hidden');
+}
+
+// ======================================
+// ETAPA 10 - DASHBOARD DE VENTAS Y RENDIMIENTO
+// Las ventas se reconocen una sola vez por cuenta cerrada.
+// ======================================
+function fechaISOlocalDashboard(fecha) {
+  const d = new Date(fecha.getTime() - fecha.getTimezoneOffset()*60000);
+  return d.toISOString().slice(0,10);
+}
+
+function prepararDashboardPOS() {
+  const desde=document.getElementById('dashboardDesde');
+  const hasta=document.getElementById('dashboardHasta');
+  if(!desde.value || !hasta.value) {
+    const hoy=new Date();
+    hasta.value=fechaISOlocalDashboard(hoy);
+    const inicio=new Date(hoy.getFullYear(),hoy.getMonth(),1);
+    desde.value=fechaISOlocalDashboard(inicio);
+  }
+  cargarDashboardPOS();
+}
+
+function barrasDashboardPOS(contenedor, datos, formato='dinero', limite=8) {
+  const el=document.getElementById(contenedor);
+  if(!el)return;
+  const lista=(datos||[]).slice(0,limite);
+  if(!lista.length){el.innerHTML='<p class="dashboard-vacio">Sin datos para el período seleccionado.</p>';return;}
+  const max=Math.max(...lista.map(x=>Number(x.valor)||0),1);
+  el.innerHTML=lista.map(x=>{
+    const v=Number(x.valor)||0, ancho=Math.max(2,v/max*100);
+    const mostrado=formato==='dinero'?formatoMoneda(v):String(v);
+    return `<div class="dashboard-bar-row"><span title="${escapar(x.nombre)}">${escapar(x.nombre)}</span><div class="dashboard-bar-track"><div class="dashboard-bar-fill" style="width:${ancho}%"></div></div><strong>${mostrado}</strong></div>`;
+  }).join('');
+}
+
+async function cargarDashboardPOS() {
+  const mensaje=document.getElementById('dashboardMensaje');
+  const desde=document.getElementById('dashboardDesde').value;
+  const hasta=document.getElementById('dashboardHasta').value;
+  const canal=document.getElementById('dashboardCanal').value;
+  if(!desde||!hasta||desde>hasta){mensaje.textContent='Selecciona un rango de fechas válido.';return;}
+  mensaje.textContent='Consultando ventas y rendimiento...';
+  ['dashboardKPIs','dashboardVentasDiarias','dashboardMediosPago','dashboardMasVendidos','dashboardMenosVendidos','dashboardCanales','dashboardAtencion'].forEach(id=>document.getElementById(id).innerHTML='');
+  const inicio=new Date(desde+'T00:00:00');
+  const finExclusivo=new Date(hasta+'T00:00:00'); finExclusivo.setDate(finExclusivo.getDate()+1);
+  let consulta=cliente.from('pos_accounts')
+    .select('id,table_name,channel,people_count,opened_at,closed_at,total_amount,paid_amount,status')
+    .eq('status','closed').gte('closed_at',inicio.toISOString()).lt('closed_at',finExclusivo.toISOString())
+    .order('closed_at',{ascending:true});
+  if(canal!=='todos')consulta=consulta.eq('channel',canal);
+  const {data:cuentas,error}=await consulta;
+  if(error){mensaje.textContent='No se pudieron consultar las cuentas cerradas: '+error.message;return;}
+  const lista=cuentas||[];
+  if(!lista.length){mensaje.textContent='No hay cuentas cerradas para el período y canal seleccionados.';return;}
+  const ids=lista.map(c=>c.id);
+  const [pedidosRes,pagosRes]=await Promise.all([
+    cliente.from('pos_orders').select('id,account_id,status').in('account_id',ids).neq('status','cancelled'),
+    cliente.from('pos_payments').select('account_id,amount,tip_amount,payment_method').in('account_id',ids)
+  ]);
+  if(pedidosRes.error){mensaje.textContent='No se pudieron consultar los pedidos: '+pedidosRes.error.message;return;}
+  if(pagosRes.error){mensaje.textContent='No se pudieron consultar los pagos: '+pagosRes.error.message;return;}
+  const pedidos=pedidosRes.data||[], pagos=pagosRes.data||[];
+  const pedidoIds=pedidos.map(p=>p.id);
+  let items=[];
+  if(pedidoIds.length){
+    const itemsRes=await cliente.from('pos_order_items').select('order_id,product_name,quantity,line_total').in('order_id',pedidoIds);
+    if(itemsRes.error){mensaje.textContent='No se pudieron consultar los productos vendidos: '+itemsRes.error.message;return;}
+    items=itemsRes.data||[];
+  }
+  const totalVentas=lista.reduce((a,c)=>a+(Number(c.total_amount)||0),0);
+  const personas=lista.reduce((a,c)=>a+(Number(c.people_count)||0),0);
+  const promedio=totalVentas/lista.length;
+  const propinas=pagos.reduce((a,p)=>a+(Number(p.tip_amount)||0),0);
+  const duraciones=lista.filter(c=>c.opened_at&&c.closed_at).map(c=>(new Date(c.closed_at)-new Date(c.opened_at))/60000).filter(x=>Number.isFinite(x)&&x>=0);
+  const tiempoPromedio=duraciones.length?duraciones.reduce((a,x)=>a+x,0)/duraciones.length:0;
+  const kpis=[
+    ['Ventas del período',formatoMoneda(totalVentas)],
+    ['Atenciones cerradas',lista.length],
+    ['Personas atendidas',personas],
+    ['Ticket promedio',formatoMoneda(promedio)],
+    ['Propinas registradas',formatoMoneda(propinas)],
+    ['Tiempo promedio por cuenta',duraciones.length?Math.round(tiempoPromedio)+' min':'Sin datos']
+  ];
+  document.getElementById('dashboardKPIs').innerHTML=kpis.map(x=>`<div class="dashboard-kpi"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join('');
+
+  const porDia={};
+  lista.forEach(c=>{const dia=fechaISOlocalDashboard(new Date(c.closed_at));porDia[dia]=(porDia[dia]||0)+(Number(c.total_amount)||0);});
+  barrasDashboardPOS('dashboardVentasDiarias',Object.entries(porDia).map(([nombre,valor])=>({nombre,valor})),'dinero',31);
+
+  const porMedio={};
+  pagos.forEach(p=>{const k=p.payment_method||'otro';porMedio[k]=(porMedio[k]||0)+(Number(p.amount)||0);});
+  barrasDashboardPOS('dashboardMediosPago',Object.entries(porMedio).map(([nombre,valor])=>({nombre:nombre.toUpperCase(),valor})));
+
+  const porProducto={};
+  items.forEach(i=>{const k=i.product_name||'Producto sin nombre';if(!porProducto[k])porProducto[k]={cantidad:0,venta:0};porProducto[k].cantidad+=Number(i.quantity)||0;porProducto[k].venta+=Number(i.line_total)||0;});
+  const productos=Object.entries(porProducto).map(([nombre,v])=>({nombre,valor:v.cantidad,venta:v.venta})).sort((a,b)=>b.valor-a.valor);
+  barrasDashboardPOS('dashboardMasVendidos',productos,'unidades',8);
+  barrasDashboardPOS('dashboardMenosVendidos',productos.slice().reverse(),'unidades',8);
+
+  const porCanal={};
+  lista.forEach(c=>{const k=c.channel||'sin canal';if(!porCanal[k])porCanal[k]={ventas:0,cuentas:0,personas:0};porCanal[k].ventas+=Number(c.total_amount)||0;porCanal[k].cuentas++;porCanal[k].personas+=Number(c.people_count)||0;});
+  const canales=Object.entries(porCanal).map(([nombre,v])=>({nombre,valor:v.ventas}));
+  barrasDashboardPOS('dashboardCanales',canales);
+  const filasCanal=Object.entries(porCanal).map(([n,v])=>`<tr><td>${escapar(n==='local'?'Atención local':n==='uber_eats'?'Uber Eats':n)}</td><td>${v.cuentas}</td><td>${v.personas}</td><td>${formatoMoneda(v.ventas)}</td></tr>`).join('');
+  document.getElementById('dashboardAtencion').innerHTML=`<table class="dashboard-tabla"><thead><tr><th>Canal</th><th>Cuentas</th><th>Personas</th><th>Ventas</th></tr></thead><tbody>${filasCanal}</tbody></table><p class="muted">Productos vendidos: ${items.reduce((a,i)=>a+(Number(i.quantity)||0),0)} unidades · Pedidos registrados: ${pedidos.length}</p>`;
+  mensaje.textContent=`Período: ${new Date(desde+'T00:00:00').toLocaleDateString('es-CL')} al ${new Date(hasta+'T00:00:00').toLocaleDateString('es-CL')} · ${lista.length} cuentas cerradas consultadas.`;
 }
 
 // RECETARIO PÚBLICO
