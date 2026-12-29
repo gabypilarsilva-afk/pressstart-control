@@ -3023,32 +3023,100 @@ function dibujarLineasCompra(){
   document.getElementById('totalCompra').textContent=formatoMoneda(lineasCompraActuales.reduce((s,x)=>s+x.price,0));
 }
 
+let guardandoCompra = false;
+
 async function guardarCompra(){
-  const out=document.getElementById('resultadoCompra');
-  const supplier=document.getElementById('compraProveedor').value;
-  if(!supplier){out.textContent='Selecciona un proveedor.';return;}
-  if(!lineasCompraActuales.length){out.textContent='Agrega al menos un producto a la compra.';return;}
-  out.textContent='Guardando compra...';
-  const total=lineasCompraActuales.reduce((s,x)=>s+x.price,0);
-  const {data:authData}=await cliente.auth.getUser();
-  const compra={supplier_id:supplier,purchase_date:document.getElementById('compraFecha').value||fechaHoyLocal(),document_type:document.getElementById('compraTipoDocumento').value,document_number:document.getElementById('compraNumero').value.trim(),payment_method:document.getElementById('compraMedio').value,total_amount:total,registered_by:authData?.user?.email||'Administrador',notes:document.getElementById('compraNotas').value.trim()};
-  const {data:guardada,error}=await cliente.from('purchases').insert(compra).select('id').single();
-  if(error){out.textContent='No se pudo guardar la compra: '+error.message;console.error(error);return;}
-  for(const x of lineasCompraActuales){
-    const fila={purchase_id:guardada.id,item_id:x.item_id,description:x.name,quantity:x.base_quantity,unit:x.base_unit,unit_price:x.base_unit_cost,vat_rate:x.vat_rate,vat_recoverable:x.vat_recoverable,price_includes_vat:true,net_total:x.net_total,vat_amount:x.vat_amount,final_total:x.price,base_quantity:x.base_quantity,base_unit:x.base_unit,base_unit_cost:x.base_unit_cost};
-    const {error:le}=await cliente.from('purchase_lines').insert(fila);
-    if(le){out.textContent='La compra quedó registrada, pero hubo un error al guardar una línea: '+le.message+'. No vuelvas a registrar la compra; revisa el historial.';console.error(le);return;}
-    const {error:ue}=await cliente.from('inventory_items').update({purchase_price_final:x.price,vat_rate:x.vat_rate,vat_recoverable:x.vat_recoverable,purchase_quantity:x.quantity,purchase_unit:x.unit,base_quantity:x.base_quantity,base_unit:x.base_unit,cost_per_base_unit:x.base_unit_cost,last_unit_cost:x.base_unit_cost,updated_at:new Date().toISOString()}).eq('id',x.item_id);
-    if(ue){out.textContent='La línea se guardó, pero no se pudo actualizar la materia prima '+x.name+': '+ue.message;console.error(ue);return;}
-    const {error:he}=await cliente.from('inventory_item_cost_history').insert({item_id:x.item_id,purchase_line_id:null,purchase_price_final:x.price,net_total:x.net_total,vat_amount:x.vat_amount,vat_rate:x.vat_rate,vat_recoverable:x.vat_recoverable,purchase_quantity:x.quantity,purchase_unit:x.unit,base_quantity:x.base_quantity,base_unit:x.base_unit,cost_per_base_unit:x.base_unit_cost});
-    if(he)console.warn('No se pudo registrar historial de costo:',he);
+  const out = document.getElementById('resultadoCompra');
+  const boton = document.querySelector('button[onclick="guardarCompra()"]');
+  const supplier = document.getElementById('compraProveedor').value;
+
+  if (guardandoCompra) return;
+  if (!supplier) {
+    out.textContent = 'Selecciona un proveedor.';
+    return;
   }
-  out.textContent='Compra guardada. Se actualizaron los costos de las materias primas.';
-  lineasCompraActuales=[];
-  ['compraNumero','compraNotas','compraCantidad','compraPrecioTotal'].forEach(id=>document.getElementById(id).value='');
-  dibujarLineasCompra();
-  await cargarMaterias();
-  await cargarHistorialCompras();
+  if (!lineasCompraActuales.length) {
+    out.textContent = 'Agrega al menos un producto a la compra.';
+    return;
+  }
+
+  const fecha = document.getElementById('compraFecha').value || fechaHoyLocal();
+  const lineas = lineasCompraActuales.map(x => ({
+    item_id: x.item_id,
+    name: x.name,
+    quantity: Number(x.quantity),
+    unit: x.unit,
+    base_quantity: Number(x.base_quantity),
+    base_unit: x.base_unit,
+    price: Number(x.price),
+    vat_rate: Number(x.vat_rate),
+    vat_recoverable: Boolean(x.vat_recoverable),
+    base_unit_cost: Number(x.base_unit_cost)
+  }));
+
+  // Validación local adicional; la función SQL vuelve a validar todo
+  // dentro de una única transacción antes de guardar la compra.
+  const lineaInvalida = lineas.some(x =>
+    !x.item_id ||
+    !(x.quantity > 0) ||
+    !(x.base_quantity > 0) ||
+    !x.unit ||
+    !x.base_unit ||
+    !(x.price >= 0) ||
+    !(x.vat_rate >= 0) ||
+    !(x.base_unit_cost >= 0)
+  );
+  if (lineaInvalida) {
+    out.textContent = 'Hay una línea de compra con datos incompletos. Revisa cantidades, unidades y precios.';
+    return;
+  }
+
+  guardandoCompra = true;
+  if (boton) boton.disabled = true;
+  out.textContent = 'Registrando compra, costos y entrada de inventario...';
+
+  try {
+    const { data: compraId, error } = await cliente.rpc(
+      'registrar_compra_con_inventario',
+      {
+        p_supplier_id: supplier,
+        p_purchase_date: fecha,
+        p_document_type: document.getElementById('compraTipoDocumento').value,
+        p_document_number: document.getElementById('compraNumero').value.trim(),
+        p_payment_method: document.getElementById('compraMedio').value,
+        p_notes: document.getElementById('compraNotas').value.trim(),
+        p_lines: lineas
+      }
+    );
+
+    if (error) {
+      console.error('Error al registrar compra mediante RPC:', error);
+      out.textContent = 'No se registró la compra. Supabase revirtió la operación completa: ' + error.message;
+      return;
+    }
+
+    if (!compraId) {
+      out.textContent = 'Supabase no devolvió el identificador de la compra. Revisa el historial antes de volver a intentarlo.';
+      return;
+    }
+
+    out.textContent = 'Compra registrada correctamente. Se guardaron sus líneas, costos y entradas de inventario.';
+    lineasCompraActuales = [];
+    ['compraNumero', 'compraNotas', 'compraCantidad', 'compraPrecioTotal'].forEach(id => {
+      const campo = document.getElementById(id);
+      if (campo) campo.value = '';
+    });
+
+    dibujarLineasCompra();
+    await cargarMaterias();
+    await cargarHistorialCompras();
+  } catch (e) {
+    console.error('Error inesperado al registrar compra:', e);
+    out.textContent = 'Ocurrió un error al comunicarse con Supabase: ' + (e?.message || e);
+  } finally {
+    guardandoCompra = false;
+    if (boton) boton.disabled = false;
+  }
 }
 
 async function cargarHistorialCompras(){
