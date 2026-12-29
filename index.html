@@ -303,7 +303,19 @@ h2 { margin-top: 28px; }
 .precuenta-resumen{margin:16px 0 8px auto;max-width:360px}
 .precuenta-resumen p{display:flex;justify-content:space-between;gap:16px;margin:8px 0}
 .precuenta-resumen .precuenta-total{border-top:1px solid #222;padding-top:10px;font-size:19px}
-\n</style>
+\n
+/* Cierre de caja */
+#panel-cierre-caja .card{margin:14px 0;padding:16px;border:1px solid #d9dce8;border-radius:12px;background:#fff}
+#panel-cierre-caja .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+#panel-cierre-caja input,#panel-cierre-caja select,#panel-cierre-caja textarea{width:100%;box-sizing:border-box}
+.cierre-metodos{width:100%;border-collapse:collapse;margin:12px 0}
+.cierre-metodos th,.cierre-metodos td{padding:8px;border-bottom:1px solid #d9dce8;text-align:left}
+.cierre-propina-fila{display:grid;grid-template-columns:minmax(140px,1fr) minmax(110px,160px) minmax(120px,160px) 42px;gap:8px;margin:8px 0;align-items:center}
+.cierre-historico-item{padding:12px 0;border-bottom:1px solid #d9dce8}
+.cierre-diferencia{font-weight:700}
+@media(max-width:600px){.cierre-propina-fila{grid-template-columns:1fr 1fr}.cierre-propina-fila input:nth-child(3){grid-column:1/3}}
+
+</style>
 </head>
 
 <body>
@@ -358,6 +370,7 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
     <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
     <button onclick="mostrarPanel('panel-impresion')">Impresoras</button>
+    <button onclick="mostrarPanel('panel-cierre-caja')">Cierre de caja</button>
   </div>
 
 
@@ -425,6 +438,41 @@ h2 { margin-top: 28px; }
         </aside>
       </div>
       <p class="muted">Al enviar, el pedido se guarda y las comandas se imprimen automáticamente en Cocina y/o Barra según el área de preparación.</p>
+    </div>
+  </section>
+
+  <!-- CIERRE DE CAJA - ETAPA 8 -->
+  <section id="panel-cierre-caja" class="hidden">
+    <h2>Cierre de caja</h2>
+    <p class="muted">Revisa los pagos del turno, cuenta el efectivo y registra la distribución de propinas.</p>
+    <div class="card">
+      <h3>Datos del turno</h3>
+      <div class="grid">
+        <div><label for="cierreResponsablePOS">Responsable del cierre</label><input id="cierreResponsablePOS" type="text" placeholder="Nombre del garzón o responsable"></div>
+        <div><label for="cierreTurnoPOS">Turno</label><select id="cierreTurnoPOS"><option value="Apertura">Apertura</option><option value="Intermedio">Intermedio</option><option value="Cierre" selected>Cierre</option><option value="Turno único">Turno único</option></select></div>
+        <div><label for="cierreInicioPOS">Inicio del turno</label><input id="cierreInicioPOS" type="datetime-local"></div>
+        <div><label for="cierreEfectivoContadoPOS">Efectivo contado en caja ($)</label><input id="cierreEfectivoContadoPOS" type="number" min="0" step="1" placeholder="Ej. 85000"></div>
+      </div>
+      <button type="button" class="secundario" onclick="consultarResumenCierrePOS()">Consultar pagos del turno</button>
+      <div id="resumenCierreCajaPOS" class="resultado">Indica el inicio del turno y consulta los pagos.</div>
+    </div>
+    <div class="card">
+      <h3>Distribución de propinas</h3>
+      <p class="muted">Registra cuánto recibe cada trabajador. La suma debe coincidir con las propinas del turno.</p>
+      <div id="filasPropinasCierrePOS"></div>
+      <button type="button" class="secundario" onclick="agregarFilaPropinaCierrePOS()">Agregar trabajador</button>
+      <p id="resumenDistribucionPropinasPOS" class="muted">Total distribuido: $0</p>
+    </div>
+    <div class="card">
+      <label for="notasCierreCajaPOS">Observaciones del cierre (opcional)</label>
+      <textarea id="notasCierreCajaPOS" placeholder="Diferencias, incidencias o comentarios del turno"></textarea>
+      <button type="button" id="btnConfirmarCierreCajaPOS" onclick="confirmarCierreCajaPOS()">Registrar cierre de caja</button>
+      <p id="mensajeCierreCajaPOS" class="resultado"></p>
+    </div>
+    <div class="card">
+      <h3>Historial de cierres</h3>
+      <button type="button" class="secundario" onclick="cargarHistorialCierresCajaPOS()">Actualizar historial</button>
+      <div id="historialCierresCajaPOS">Cargando historial...</div>
     </div>
   </section>
 
@@ -845,7 +893,7 @@ function nombreCategoria(categoria) {
 // ======================================
 
 function mostrarPanel(id) {
-  ['panel-pos','panel-materias','panel-recetas','panel-compras','panel-inventario','panel-impresion'].forEach(panelId => {
+  ['panel-pos','panel-materias','panel-recetas','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
     const panel = document.getElementById(panelId);
     if (panel) panel.classList.toggle('hidden', id !== panelId);
   });
@@ -855,6 +903,7 @@ function mostrarPanel(id) {
   if (id === 'panel-recetas') cargarPanelRecetas();
   if (id === 'panel-compras') cargarPanelCompras();
   if (id === 'panel-inventario') cargarPanelInventario();
+  if (id === 'panel-cierre-caja') { prepararInicioCierreCajaPOS(); consultarResumenCierrePOS(); cargarHistorialCierresCajaPOS(); }
 }
 
 function agregarIngredienteSiVacio() {
@@ -1575,6 +1624,136 @@ async function registrarPagoCuentaPOS() {
 }
 
 // Los pedidos se conservan vinculados a sus cuentas en Supabase.
+
+// ======================================
+// CIERRE DE CAJA Y DISTRIBUCION DE PROPinas - ETAPA 8
+let resumenPagosCierrePOS = null;
+
+function fechaHoraLocalParaInputPOS(fecha = new Date()) {
+  const local = new Date(fecha.getTime() - fecha.getTimezoneOffset()*60000);
+  return local.toISOString().slice(0,16);
+}
+
+function prepararInicioCierreCajaPOS() {
+  // El responsable debe indicar el inicio real del turno para no incluir pagos de otras jornadas.
+  const filas = document.getElementById('filasPropinasCierrePOS');
+  if (filas && !filas.children.length) agregarFilaPropinaCierrePOS();
+}
+
+function agregarFilaPropinaCierrePOS(nombre = '', monto = '', medio = 'efectivo') {
+  const cont = document.getElementById('filasPropinasCierrePOS');
+  if (!cont) return;
+  const fila = document.createElement('div');
+  fila.className = 'cierre-propina-fila';
+  fila.innerHTML = `
+    <input type="text" class="cierre-trabajador" placeholder="Nombre trabajador" value="${escapar(nombre)}" aria-label="Nombre trabajador">
+    <input type="number" class="cierre-monto-propina" min="0" step="1" placeholder="Monto $" value="${monto}" aria-label="Monto propina">
+    <select class="cierre-medio-propina" aria-label="Forma de entrega"><option value="efectivo" ${medio==='efectivo'?'selected':''}>Efectivo</option><option value="transferencia" ${medio==='transferencia'?'selected':''}>Transferencia</option><option value="otro" ${medio==='otro'?'selected':''}>Otro</option></select>
+    <button type="button" class="secundario" title="Quitar trabajador" onclick="this.parentElement.remove();actualizarResumenDistribucionPropinasPOS()">×</button>`;
+  fila.querySelector('.cierre-monto-propina').addEventListener('input', actualizarResumenDistribucionPropinasPOS);
+  cont.appendChild(fila);
+  actualizarResumenDistribucionPropinasPOS();
+}
+
+function obtenerDistribucionesPropinasPOS() {
+  return [...document.querySelectorAll('#filasPropinasCierrePOS .cierre-propina-fila')].map(f => ({
+    worker_name: f.querySelector('.cierre-trabajador').value.trim(),
+    amount: Number(f.querySelector('.cierre-monto-propina').value)||0,
+    payment_method: f.querySelector('.cierre-medio-propina').value
+  })).filter(x => x.worker_name && x.amount > 0);
+}
+
+function actualizarResumenDistribucionPropinasPOS() {
+  const total = obtenerDistribucionesPropinasPOS().reduce((a,x)=>a+x.amount,0);
+  const el = document.getElementById('resumenDistribucionPropinasPOS');
+  if (el) el.textContent = 'Total distribuido: ' + formatoMoneda(total);
+}
+
+async function consultarResumenCierrePOS() {
+  const salida = document.getElementById('resumenCierreCajaPOS');
+  const inicioValor = document.getElementById('cierreInicioPOS')?.value;
+  if (!inicioValor) { salida.textContent = 'Indica la fecha y hora de inicio del turno.'; return; }
+  const inicio = new Date(inicioValor);
+  if (Number.isNaN(inicio.getTime()) || inicio > new Date()) { salida.textContent = 'La fecha de inicio no es válida.'; return; }
+  salida.textContent = 'Consultando pagos...';
+  const ahora = new Date().toISOString();
+  const {data: pagos, error} = await cliente.from('pos_payments')
+    .select('amount,tip_amount,payment_method,paid_at')
+    .is('cash_closing_id', null)
+    .gte('paid_at', inicio.toISOString())
+    .lte('paid_at', ahora)
+    .order('paid_at',{ascending:true});
+  if (error) { salida.textContent = 'No se pudieron consultar los pagos: ' + error.message; return; }
+  const lista = pagos || [];
+  const ventas = lista.reduce((a,p)=>a+(Number(p.amount)||0),0);
+  const propinas = lista.reduce((a,p)=>a+(Number(p.tip_amount)||0),0);
+  const efectivo = lista.filter(p=>p.payment_method==='efectivo').reduce((a,p)=>a+(Number(p.amount)||0)+(Number(p.tip_amount)||0),0);
+  const agrupados = {};
+  lista.forEach(p=>{
+    const k=p.payment_method||'otro';
+    if(!agrupados[k]) agrupados[k]={monto:0,cantidad:0};
+    agrupados[k].monto += Number(p.amount)||0;
+    agrupados[k].cantidad++;
+  });
+  resumenPagosCierrePOS={pagos:lista,ventas,propinas,efectivo,inicio:inicio.toISOString(),consultadoHasta:ahora};
+  const filas = Object.entries(agrupados).map(([medio,v])=>`<tr><td>${escapar(medio.toUpperCase())}</td><td>${v.cantidad}</td><td>${formatoMoneda(v.monto)}</td></tr>`).join('');
+  salida.innerHTML = `<strong>Resumen del turno</strong><br>Pagos encontrados: ${lista.length}<br><strong>Total ventas: ${formatoMoneda(ventas)}</strong><br><strong>Propinas recibidas: ${formatoMoneda(propinas)}</strong><br><strong>Efectivo esperado en caja: ${formatoMoneda(efectivo)}</strong><table class="cierre-metodos"><thead><tr><th>Medio</th><th>Pagos</th><th>Ventas</th></tr></thead><tbody>${filas || '<tr><td colspan="3">Sin pagos en este período.</td></tr>'}</tbody></table>`;
+  actualizarResumenDistribucionPropinasPOS();
+}
+
+async function confirmarCierreCajaPOS() {
+  const mensaje=document.getElementById('mensajeCierreCajaPOS');
+  const boton=document.getElementById('btnConfirmarCierreCajaPOS');
+  if(!resumenPagosCierrePOS){ await consultarResumenCierrePOS(); }
+  if(!resumenPagosCierrePOS || !resumenPagosCierrePOS.pagos.length){ mensaje.textContent='No hay pagos para cerrar en el período consultado.'; return; }
+  // Actualizar la vista para evitar cerrar pagos posteriores al último resumen.
+  await consultarResumenCierrePOS();
+  if(!resumenPagosCierrePOS || !resumenPagosCierrePOS.pagos.length){ mensaje.textContent='No hay pagos pendientes de cierre.'; return; }
+  const responsable=document.getElementById('cierreResponsablePOS').value.trim();
+  const turno=document.getElementById('cierreTurnoPOS').value;
+  const contado=Number(document.getElementById('cierreEfectivoContadoPOS').value);
+  const distribuciones=obtenerDistribucionesPropinasPOS();
+  const suma=distribuciones.reduce((a,x)=>a+x.amount,0);
+  if(!responsable){mensaje.textContent='Ingresa el nombre del responsable.';return;}
+  if(!Number.isFinite(contado)||contado<0){mensaje.textContent='Ingresa el efectivo contado, aunque sea $0.';return;}
+  if(Math.round(suma)!==Math.round(resumenPagosCierrePOS.propinas)){
+    mensaje.textContent='La distribución de propinas ('+formatoMoneda(suma)+') debe coincidir con las propinas recibidas ('+formatoMoneda(resumenPagosCierrePOS.propinas)+').';return;
+  }
+  if(!confirm('¿Confirmas el cierre del turno? Una vez registrado, los pagos quedarán vinculados a este cierre.')) return;
+  boton.disabled=true;boton.textContent='Registrando cierre...';mensaje.textContent='Guardando cierre y distribución...';
+  const {data,error}=await cliente.rpc('registrar_cierre_caja_pos',{
+    p_responsible_name:responsable,
+    p_shift_name:turno,
+    p_opened_at:resumenPagosCierrePOS.inicio,
+    p_cash_counted:contado,
+    p_notes:document.getElementById('notasCierreCajaPOS').value.trim()||null,
+    p_tip_distributions:distribuciones
+  });
+  boton.disabled=false;boton.textContent='Registrar cierre de caja';
+  if(error){mensaje.textContent='No se pudo registrar el cierre: '+error.message;return;}
+  mensaje.textContent='Cierre registrado correctamente. Folio: '+String(data);
+  resumenPagosCierrePOS=null;
+  document.getElementById('cierreEfectivoContadoPOS').value='';
+  document.getElementById('cierreInicioPOS').value='';
+  document.getElementById('cierreResponsablePOS').value='';
+  document.getElementById('notasCierreCajaPOS').value='';
+  document.getElementById('filasPropinasCierrePOS').innerHTML='';
+  agregarFilaPropinaCierrePOS();
+  await consultarResumenCierrePOS();
+  await cargarHistorialCierresCajaPOS();
+}
+
+async function cargarHistorialCierresCajaPOS() {
+  const cont=document.getElementById('historialCierresCajaPOS');
+  if(!cont)return;
+  cont.textContent='Consultando cierres...';
+  const {data,error}=await cliente.from('pos_cash_closings')
+    .select('id,responsible_name,shift_name,opened_at,closed_at,total_sales,total_tips,cash_expected,cash_counted,cash_difference,status')
+    .order('closed_at',{ascending:false}).limit(30);
+  if(error){cont.textContent='No se pudo cargar el historial: '+error.message;return;}
+  if(!data?.length){cont.textContent='Todavía no hay cierres registrados.';return;}
+  cont.innerHTML=data.map(c=>`<div class="cierre-historico-item"><strong>${escapar(c.responsible_name)}</strong> · ${escapar(c.shift_name||'Turno')}<br><small>${new Date(c.closed_at).toLocaleString('es-CL')} · ${escapar(c.status)}</small><br>Ventas: <strong>${formatoMoneda(Number(c.total_sales)||0)}</strong> · Propinas: ${formatoMoneda(Number(c.total_tips)||0)}<br>Efectivo esperado: ${formatoMoneda(Number(c.cash_expected)||0)} · Contado: ${formatoMoneda(Number(c.cash_counted)||0)}<br><span class="cierre-diferencia">Diferencia: ${formatoMoneda(Number(c.cash_difference)||0)}</span><br><small>Folio: ${escapar(c.id)}</small></div>`).join('');
+}
 
 // RECETARIO PÚBLICO
 // ======================================
