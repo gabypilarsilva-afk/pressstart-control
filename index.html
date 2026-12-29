@@ -315,6 +315,22 @@ h2 { margin-top: 28px; }
 .cierre-diferencia{font-weight:700}
 @media(max-width:600px){.cierre-propina-fila{grid-template-columns:1fr 1fr}.cierre-propina-fila input:nth-child(3){grid-column:1/3}}
 
+
+/* Etapa 9: consulta administrativa de cierres */
+.modal-detalle-cierre{position:fixed;inset:0;z-index:10000;background:rgba(10,15,35,.58);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-detalle-cierre.hidden{display:none}
+.contenido-detalle-cierre{background:#F0F0E7;color:#001166;border-radius:14px;padding:20px;width:min(760px,100%);max-height:90vh;overflow:auto}
+.cabecera-detalle-cierre{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #c8ccdc;padding-bottom:10px;margin-bottom:14px}
+.cabecera-detalle-cierre h2{margin:0}
+.detalle-cierre-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.detalle-cierre-dato{background:#fff;border:1px solid #d9dce8;border-radius:9px;padding:12px}
+.detalle-cierre-dato small{display:block;color:#5d6478;margin-bottom:5px}
+.detalle-cierre-dato strong{font-size:18px}
+.detalle-cierre-tabla{width:100%;border-collapse:collapse;margin:10px 0 18px;background:#fff}
+.detalle-cierre-tabla th,.detalle-cierre-tabla td{padding:9px;border-bottom:1px solid #d9dce8;text-align:left}
+.detalle-cierre-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.cierre-historico-item button{margin-top:8px}
+
 </style>
 </head>
 
@@ -1752,7 +1768,72 @@ async function cargarHistorialCierresCajaPOS() {
     .order('closed_at',{ascending:false}).limit(30);
   if(error){cont.textContent='No se pudo cargar el historial: '+error.message;return;}
   if(!data?.length){cont.textContent='Todavía no hay cierres registrados.';return;}
-  cont.innerHTML=data.map(c=>`<div class="cierre-historico-item"><strong>${escapar(c.responsible_name)}</strong> · ${escapar(c.shift_name||'Turno')}<br><small>${new Date(c.closed_at).toLocaleString('es-CL')} · ${escapar(c.status)}</small><br>Ventas: <strong>${formatoMoneda(Number(c.total_sales)||0)}</strong> · Propinas: ${formatoMoneda(Number(c.total_tips)||0)}<br>Efectivo esperado: ${formatoMoneda(Number(c.cash_expected)||0)} · Contado: ${formatoMoneda(Number(c.cash_counted)||0)}<br><span class="cierre-diferencia">Diferencia: ${formatoMoneda(Number(c.cash_difference)||0)}</span><br><small>Folio: ${escapar(c.id)}</small></div>`).join('');
+  cont.innerHTML=data.map(c=>`<div class="cierre-historico-item"><strong>${escapar(c.responsible_name)}</strong> · ${escapar(c.shift_name||'Turno')}<br><small>${new Date(c.closed_at).toLocaleString('es-CL')} · ${escapar(c.status)}</small><br>Ventas: <strong>${formatoMoneda(Number(c.total_sales)||0)}</strong> · Propinas: ${formatoMoneda(Number(c.total_tips)||0)}<br>Efectivo esperado: ${formatoMoneda(Number(c.cash_expected)||0)} · Contado: ${formatoMoneda(Number(c.cash_counted)||0)}<br><span class="cierre-diferencia">Diferencia: ${formatoMoneda(Number(c.cash_difference)||0)}</span><br><small>Folio: ${escapar(c.id)}</small><br><button type="button" class="secundario" onclick="verDetalleCierrePOS('${escapar(c.id)}')">Ver detalle</button></div>`).join('');
+}
+
+// ETAPA 9 - DETALLE ADMINISTRATIVO DE CIERRES
+async function verDetalleCierrePOS(cierreId) {
+  const modal=document.getElementById('modalDetalleCierrePOS');
+  const cont=document.getElementById('contenidoDetalleCierrePOS');
+  modal.classList.remove('hidden');
+  cont.textContent='Consultando detalle del cierre...';
+
+  const [cierreRes, mediosRes, propinasRes]=await Promise.all([
+    cliente.from('pos_cash_closings')
+      .select('id,responsible_name,shift_name,opened_at,closed_at,total_sales,total_tips,cash_expected,cash_counted,cash_difference,notes,status')
+      .eq('id',cierreId).single(),
+    cliente.from('pos_cash_closing_methods')
+      .select('payment_method,sales_amount,payment_count')
+      .eq('cash_closing_id',cierreId).order('payment_method'),
+    cliente.from('pos_tip_distributions')
+      .select('worker_name,amount,payment_method,notes,distributed_at')
+      .eq('cash_closing_id',cierreId).order('distributed_at')
+  ]);
+
+  if(cierreRes.error){cont.textContent='No se pudo consultar el cierre: '+cierreRes.error.message;return;}
+  if(mediosRes.error){cont.textContent='No se pudo consultar el desglose de pagos: '+mediosRes.error.message;return;}
+  if(propinasRes.error){cont.textContent='No se pudo consultar la distribución de propinas: '+propinasRes.error.message;return;}
+
+  const c=cierreRes.data, medios=mediosRes.data||[], propinas=propinasRes.data||[];
+  const fecha=v=>v?new Date(v).toLocaleString('es-CL'):'No registrada';
+  const diferencia=Number(c.cash_difference)||0;
+  cont.innerHTML=`
+    <div class="detalle-cierre-grid">
+      <div class="detalle-cierre-dato"><small>Responsable</small><strong>${escapar(c.responsible_name)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Turno</small><strong>${escapar(c.shift_name||'Sin especificar')}</strong></div>
+      <div class="detalle-cierre-dato"><small>Estado</small><strong>${escapar(c.status)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Inicio del turno</small><strong>${fecha(c.opened_at)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Cierre realizado</small><strong>${fecha(c.closed_at)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Total de ventas</small><strong>${formatoMoneda(Number(c.total_sales)||0)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Propinas recibidas</small><strong>${formatoMoneda(Number(c.total_tips)||0)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Efectivo esperado</small><strong>${formatoMoneda(Number(c.cash_expected)||0)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Efectivo contado</small><strong>${formatoMoneda(Number(c.cash_counted)||0)}</strong></div>
+      <div class="detalle-cierre-dato"><small>Diferencia de caja</small><strong>${formatoMoneda(diferencia)}</strong></div>
+    </div>
+    <h3>Ventas por medio de pago</h3>
+    <table class="detalle-cierre-tabla"><thead><tr><th>Medio</th><th>N.º pagos</th><th>Ventas</th></tr></thead>
+    <tbody>${medios.length?medios.map(m=>`<tr><td>${escapar(m.payment_method.toUpperCase())}</td><td>${Number(m.payment_count)||0}</td><td>${formatoMoneda(Number(m.sales_amount)||0)}</td></tr>`).join(''):'<tr><td colspan="3">Sin desglose registrado.</td></tr>'}</tbody></table>
+    <h3>Distribución de propinas</h3>
+    <table class="detalle-cierre-tabla"><thead><tr><th>Trabajador</th><th>Monto</th><th>Entrega</th></tr></thead>
+    <tbody>${propinas.length?propinas.map(t=>`<tr><td>${escapar(t.worker_name)}</td><td>${formatoMoneda(Number(t.amount)||0)}</td><td>${escapar(t.payment_method||'No especificado')}</td></tr>`).join(''):'<tr><td colspan="3">Sin distribución registrada.</td></tr>'}</tbody></table>
+    <p><strong>Observaciones:</strong> ${escapar(c.notes||'Sin observaciones')}</p>
+    <p><small>Folio: ${escapar(c.id)}</small></p>
+    <div class="detalle-cierre-acciones">
+      ${c.status==='closed'?`<button type="button" onclick="marcarCierreRevisadoPOS('${escapar(c.id)}')">Marcar como revisado</button>`:'<span class="muted">Este cierre ya fue revisado.</span>'}
+    </div>`;
+}
+
+async function marcarCierreRevisadoPOS(cierreId) {
+  if(!confirm('¿Confirmas que revisaste este cierre? Esta acción cambiará su estado a revisado.'))return;
+  const {error}=await cliente.from('pos_cash_closings')
+    .update({status:'reviewed'}).eq('id',cierreId);
+  if(error){alert('No se pudo actualizar el estado: '+error.message);return;}
+  await cargarHistorialCierresCajaPOS();
+  await verDetalleCierrePOS(cierreId);
+}
+
+function cerrarDetalleCierrePOS(){
+  document.getElementById('modalDetalleCierrePOS').classList.add('hidden');
 }
 
 // RECETARIO PÚBLICO
@@ -3143,6 +3224,16 @@ mostrarRecetas();
       <h2 id="tituloPrecuentaPOS">Pre-cuenta PressStart</h2>
       <p>Cargando detalle...</p>
     </div>
+  </div>
+</div>
+
+<div id="modalDetalleCierrePOS" class="modal-detalle-cierre hidden" role="dialog" aria-modal="true" aria-labelledby="tituloDetalleCierrePOS">
+  <div class="contenido-detalle-cierre">
+    <div class="cabecera-detalle-cierre">
+      <h2 id="tituloDetalleCierrePOS">Detalle del cierre</h2>
+      <button type="button" class="secundario" onclick="cerrarDetalleCierrePOS()">Cerrar</button>
+    </div>
+    <div id="contenidoDetalleCierrePOS">Selecciona un cierre del historial.</div>
   </div>
 </div>
 </body>
