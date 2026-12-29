@@ -587,6 +587,22 @@ h2 { margin-top: 28px; }
       <label>Nombre</label>
       <input id="materiaNombre" placeholder="Ej.: Queso cheddar">
 
+      <div id="camposAnual" class="hidden">
+        <label>Identificación / código del bien</label>
+        <input id="anualSku" placeholder="Ej.: PS5-01, MESA-03, REFRI-01">
+        <label>Estado del bien</label>
+        <select id="anualEstado">
+          <option value="Bueno">Bueno</option>
+          <option value="Regular">Regular</option>
+          <option value="Requiere reparación">Requiere reparación</option>
+          <option value="Fuera de servicio">Fuera de servicio</option>
+        </select>
+        <label>Cantidad</label>
+        <input id="anualCantidad" type="number" min="0" step="1" value="1">
+        <small class="muted">Para bienes individuales, registra una unidad por código de identificación. Para bienes iguales sin código individual, puedes registrar el total.</small>
+      </div>
+
+      <div id="camposNoAnuales">
       <label>Tipo de artículo</label>
       <select id="materiaTipo">
         <option value="raw_material">Materia prima</option>
@@ -684,10 +700,12 @@ h2 { margin-top: 28px; }
         value="0"
       >
 
+      </div>
+
       <label>Observaciones</label>
       <textarea id="materiaNotas"></textarea>
 
-      <button onclick="guardarMateriaPrima()">Guardar materia prima</button>
+      <button onclick="guardarMateriaPrima()">Guardar artículo</button>
       <button class="secundario" onclick="limpiarMateria()">Limpiar</button>
 
       <p id="resultadoMateria" class="resultado"></p>
@@ -2217,6 +2235,10 @@ function configurarGrupoInventario(areaPreferida = '') {
   const cfg = gruposInventarioPressStart[grupo];
   const area = document.getElementById('materiaArea');
   if (!area || !cfg) return;
+  const esAnual = grupo === 'anual';
+  document.getElementById('camposAnual').classList.toggle('hidden', !esAnual);
+  document.getElementById('camposNoAnuales').classList.toggle('hidden', esAnual);
+  document.getElementById('tituloMateria').textContent = esAnual ? 'Registrar bien del inventario anual' : 'Registrar artículo de inventario';
   const nombres = {
     '782d60d7-76ee-40c9-9437-4d6044d23574': 'Cocina',
     '58cbc363-66cd-4c24-93bf-539f07a9a279': 'Barra / Bebestibles',
@@ -2242,57 +2264,81 @@ function configurarGrupoInventario(areaPreferida = '') {
 async function guardarMateriaPrima() {
   const out = document.getElementById('resultadoMateria');
   const nombre = document.getElementById('materiaNombre').value.trim();
-  const d = datosCalculo();
   const id = document.getElementById('materiaId').value;
-
+  const grupo = document.getElementById('materiaGrupoInventario').value;
+  const esAnual = grupo === 'anual';
   out.textContent = 'Guardando...';
 
   if (!nombre) {
-    out.textContent = 'Ingresa el nombre de la materia prima.';
+    out.textContent = 'Ingresa el nombre del artículo.';
     return;
   }
 
-  if (d.error) {
-    out.textContent = d.error;
-    return;
+  let payload;
+  if (esAnual) {
+    const cantidad = Number(document.getElementById('anualCantidad').value);
+    if (!Number.isInteger(cantidad) || cantidad < 0) {
+      out.textContent = 'Ingresa una cantidad entera igual o mayor que cero.';
+      return;
+    }
+    const estado = document.getElementById('anualEstado').value;
+    const observacion = document.getElementById('materiaNotas').value.trim();
+    payload = {
+      name: nombre,
+      sku: document.getElementById('anualSku').value.trim() || null,
+      area_id: document.getElementById('materiaArea').value,
+      item_type: 'supply',
+      unit: 'un',
+      minimum_stock: 0,
+      last_unit_cost: 0,
+      active: true,
+      notes: `Estado: ${estado}\nCantidad registrada: ${cantidad}${observacion ? `\nObservaciones: ${observacion}` : ''}`,
+      purchase_price_final: null,
+      vat_rate: null,
+      vat_recoverable: null,
+      purchase_quantity: null,
+      purchase_unit: null,
+      base_unit: 'un',
+      base_quantity: cantidad,
+      cost_per_base_unit: null
+    };
+  } else {
+    const d = datosCalculo();
+    if (d.error) {
+      out.textContent = d.error;
+      return;
+    }
+    payload = {
+      name: nombre,
+      sku: null,
+      area_id: document.getElementById('materiaArea').value,
+      item_type: document.getElementById('materiaTipo').value,
+      unit: d.b,
+      minimum_stock: Number(document.getElementById('stockMinimo').value) || 0,
+      last_unit_cost: d.costoBase,
+      active: true,
+      notes: document.getElementById('materiaNotas').value,
+      purchase_price_final: d.total,
+      vat_rate: d.iva,
+      vat_recoverable: d.rec,
+      purchase_quantity: d.cant,
+      purchase_unit: d.u,
+      base_unit: d.b,
+      base_quantity: d.baseCant,
+      cost_per_base_unit: d.costoBase
+    };
   }
 
-  const payload = {
-    name: nombre,
-    area_id: document.getElementById('materiaArea').value,
-    item_type: document.getElementById('materiaTipo').value,
-    unit: d.b,
-    minimum_stock: Number(document.getElementById('stockMinimo').value) || 0,
-    last_unit_cost: d.costoBase,
-    active: true,
-    notes: document.getElementById('materiaNotas').value,
-    purchase_price_final: d.total,
-    vat_rate: d.iva,
-    vat_recoverable: d.rec,
-    purchase_quantity: d.cant,
-    purchase_unit: d.u,
-    base_unit: d.b,
-    base_quantity: d.baseCant,
-    cost_per_base_unit: d.costoBase
-  };
-
-  let q = id
+  const q = id
     ? cliente.from('inventory_items').update(payload).eq('id', id)
     : cliente.from('inventory_items').insert(payload);
-
   const { error } = await q.select().maybeSingle();
-
   if (error) {
-    out.textContent =
-      'Error al guardar: ' + error.message +
-      ' | Código: ' + (error.code || '');
-
+    out.textContent = 'Error al guardar: ' + error.message + ' | Código: ' + (error.code || '');
     console.error(error);
     return;
   }
-
   out.textContent = 'Artículo guardado correctamente en el inventario seleccionado.';
-
   limpiarMateria(false);
   await cargarMaterias();
   await cargarMateriasParaRecetas();
@@ -2304,11 +2350,13 @@ function limpiarMateria(limpiarMensaje = true) {
     'materiaNombre',
     'precioFinal',
     'cantidadCompra',
-    'materiaNotas'
+    'materiaNotas', 'anualSku'
   ].forEach(id => {
     document.getElementById(id).value = '';
   });
 
+  document.getElementById('anualCantidad').value = '1';
+  document.getElementById('anualEstado').value = 'Bueno';
   document.getElementById('materiaGrupoInventario').value = 'cocina';
   document.getElementById('materiaTipo').value = 'raw_material';
   configurarGrupoInventario('782d60d7-76ee-40c9-9437-4d6044d23574');
@@ -2407,6 +2455,17 @@ function editarMateria(id) {
 
   document.getElementById('materiaId').value = x.id;
   document.getElementById('materiaNombre').value = x.name;
+  if (grupoInventarioDesdeArea(x.area_id) === 'anual') {
+    const notas = x.notes || '';
+    document.getElementById('anualSku').value = x.sku || '';
+    document.getElementById('anualCantidad').value = x.base_quantity ?? 1;
+    const estado = (notas.match(/Estado: ([^\n]+)/) || [,'Bueno'])[1];
+    document.getElementById('anualEstado').value = ['Bueno','Regular','Requiere reparación','Fuera de servicio'].includes(estado) ? estado : 'Bueno';
+    document.getElementById('materiaNotas').value = (notas.match(/Observaciones: ([\s\S]*)/) || [,''])[1];
+    document.getElementById('tituloMateria').textContent = 'Editar bien del inventario anual';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   document.getElementById('materiaGrupoInventario').value = grupoInventarioDesdeArea(x.area_id);
   configurarGrupoInventario(x.area_id || '782d60d7-76ee-40c9-9437-4d6044d23574');
   document.getElementById('materiaTipo').value = x.item_type;
