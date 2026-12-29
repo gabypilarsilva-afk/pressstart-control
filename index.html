@@ -745,7 +745,7 @@ h2 { margin-top: 28px; }
       <div id="lineasCompra"></div>
       <label>Observaciones de la compra</label><textarea id="compraNotas"></textarea>
       <p><b>Total de compra: <span id="totalCompra">$0</span></b></p>
-      <button onclick="guardarCompra()">Guardar compra y actualizar costos</button>
+      <button id="btnGuardarCompra" onclick="guardarCompra()">Guardar compra y actualizar costos</button>
       <p id="resultadoCompra" class="resultado"></p>
     </div>
     <h3>Historial de compras</h3>
@@ -3023,14 +3023,14 @@ function dibujarLineasCompra(){
   document.getElementById('totalCompra').textContent=formatoMoneda(lineasCompraActuales.reduce((s,x)=>s+x.price,0));
 }
 
-let guardandoCompra = false;
+let compraGuardando = false;
 
 async function guardarCompra(){
   const out = document.getElementById('resultadoCompra');
-  const boton = document.querySelector('button[onclick="guardarCompra()"]');
+  const boton = document.getElementById('btnGuardarCompra');
   const supplier = document.getElementById('compraProveedor').value;
 
-  if (guardandoCompra) return;
+  if (compraGuardando) return;
   if (!supplier) {
     out.textContent = 'Selecciona un proveedor.';
     return;
@@ -3049,73 +3049,73 @@ async function guardarCompra(){
     base_quantity: Number(x.base_quantity),
     base_unit: x.base_unit,
     price: Number(x.price),
-    vat_rate: Number(x.vat_rate),
+    vat_rate: Number(x.vat_rate ?? 19),
     vat_recoverable: Boolean(x.vat_recoverable),
     base_unit_cost: Number(x.base_unit_cost)
   }));
 
-  // Validación local adicional; la función SQL vuelve a validar todo
-  // dentro de una única transacción antes de guardar la compra.
-  const lineaInvalida = lineas.some(x =>
+  const invalida = lineas.some(x =>
     !x.item_id ||
     !(x.quantity > 0) ||
-    !(x.base_quantity > 0) ||
     !x.unit ||
+    !(x.base_quantity > 0) ||
     !x.base_unit ||
     !(x.price >= 0) ||
     !(x.vat_rate >= 0) ||
     !(x.base_unit_cost >= 0)
   );
-  if (lineaInvalida) {
-    out.textContent = 'Hay una línea de compra con datos incompletos. Revisa cantidades, unidades y precios.';
+  if (invalida) {
+    out.textContent = 'Hay una línea con datos incompletos. Revísala antes de guardar.';
     return;
   }
 
-  guardandoCompra = true;
-  if (boton) boton.disabled = true;
+  compraGuardando = true;
+  if (boton) {
+    boton.disabled = true;
+    boton.dataset.textoOriginal = boton.textContent;
+    boton.textContent = 'Registrando compra...';
+  }
   out.textContent = 'Registrando compra, costos y entrada de inventario...';
 
   try {
-    const { data: compraId, error } = await cliente.rpc(
-      'registrar_compra_con_inventario',
-      {
-        p_supplier_id: supplier,
-        p_purchase_date: fecha,
-        p_document_type: document.getElementById('compraTipoDocumento').value,
-        p_document_number: document.getElementById('compraNumero').value.trim(),
-        p_payment_method: document.getElementById('compraMedio').value,
-        p_notes: document.getElementById('compraNotas').value.trim(),
-        p_lines: lineas
-      }
-    );
+    const { data, error } = await cliente.rpc('registrar_compra_con_inventario', {
+      p_supplier_id: supplier,
+      p_purchase_date: fecha,
+      p_document_type: document.getElementById('compraTipoDocumento').value,
+      p_document_number: document.getElementById('compraNumero').value.trim() || null,
+      p_payment_method: document.getElementById('compraMedio').value,
+      p_notes: document.getElementById('compraNotas').value.trim() || null,
+      p_lines: lineas
+    });
 
     if (error) {
-      console.error('Error al registrar compra mediante RPC:', error);
-      out.textContent = 'No se registró la compra. Supabase revirtió la operación completa: ' + error.message;
+      out.textContent = 'No se pudo registrar la compra. No se guardaron parcialmente sus líneas ni movimientos: ' + error.message;
+      console.error('Error registrar_compra_con_inventario:', error);
       return;
     }
 
-    if (!compraId) {
-      out.textContent = 'Supabase no devolvió el identificador de la compra. Revisa el historial antes de volver a intentarlo.';
-      return;
-    }
-
+    const purchaseId = data;
     out.textContent = 'Compra registrada correctamente. Se guardaron sus líneas, costos y entradas de inventario.';
     lineasCompraActuales = [];
     ['compraNumero', 'compraNotas', 'compraCantidad', 'compraPrecioTotal'].forEach(id => {
-      const campo = document.getElementById(id);
-      if (campo) campo.value = '';
+      const el = document.getElementById(id);
+      if (el) el.value = '';
     });
-
     dibujarLineasCompra();
     await cargarMaterias();
     await cargarHistorialCompras();
+    if (purchaseId) {
+      console.info('Compra registrada. ID:', purchaseId);
+    }
   } catch (e) {
-    console.error('Error inesperado al registrar compra:', e);
-    out.textContent = 'Ocurrió un error al comunicarse con Supabase: ' + (e?.message || e);
+    out.textContent = 'Ocurrió un error al registrar la compra: ' + (e?.message || e);
+    console.error(e);
   } finally {
-    guardandoCompra = false;
-    if (boton) boton.disabled = false;
+    compraGuardando = false;
+    if (boton) {
+      boton.disabled = false;
+      boton.textContent = boton.dataset.textoOriginal || 'Guardar compra y actualizar costos';
+    }
   }
 }
 
