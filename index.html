@@ -761,12 +761,12 @@ h2 { margin-top: 28px; }
   <!-- INVENTARIOS -->
   <section id="panel-inventario" class="hidden">
     <h2>Inventarios físicos</h2>
-    <p class="muted">Registra el inventario físico por área. El conteo inicial establece el saldo de apertura al ser aprobado por administración. Los conteos periódicos quedan registrados por separado y no modifican el stock automáticamente.</p>
+    <p class="muted">Control físico de materias primas e ingredientes, por área. El conteo inicial establece el saldo de apertura cuando se implementa el inventario. Los conteos de cierre se realizan al finalizar el turno para comparar las existencias físicas con el stock teórico. Guardar un conteo no modifica el stock.</p>
     <div class="card">
       <h3>Nuevo conteo</h3>
       <div class="grid">
-        <div><label>Tipo de conteo</label><select id="conteoTipo"><option value="initial">Conteo inicial · Apertura de stock</option><option value="periodic">Conteo periódico · Control</option></select></div>
-        <div><label>Área</label><select id="conteoArea" onchange="cargarItemsConteo()"><option value="">Seleccionar área</option></select></div>
+        <div><label>Tipo de conteo</label><select id="conteoTipo"><option value="initial">Conteo inicial · Apertura de stock</option><option value="periodic">Conteo de cierre · Control de turno</option></select></div>
+        <div><label>Área</label><select id="conteoArea" onchange="cargarItemsConteo()"><option value="">Seleccionar área</option></select><small class="muted">Solo Cocina y Barra/Bebestibles.</small></div>
         <div><label>Responsable</label><input id="conteoResponsable" placeholder="Nombre de quien realiza el conteo"></div>
         <div><label>Fecha del conteo</label><input id="conteoFecha" type="date"></div>
       </div>
@@ -779,7 +779,7 @@ h2 { margin-top: 28px; }
       <button class="secundario" onclick="agregarLineaConteo()">Añadir producto</button>
       <p id="resultadoConteo" class="resultado"></p>
       <button onclick="guardarConteo()">Guardar conteo físico</button>
-      <p class="muted">El conteo quedará pendiente. Solo la aprobación administrativa del conteo inicial generará movimientos de saldo de apertura.</p>
+      <p class="muted">El conteo quedará guardado para revisión. Solo la aprobación administrativa del conteo inicial generará movimientos de saldo de apertura. Los conteos de cierre se usarán para comparar diferencias; no modificarán el stock hasta que exista un proceso de ajuste autorizado.</p>
     </div>
     <h3>Historial de conteos</h3>
     <div class="grid">
@@ -3118,9 +3118,14 @@ async function cargarPanelInventario() {
     .select('id,name,description,active').eq('active', true).order('name');
   if (error) { out.textContent = 'No se pudieron cargar las áreas: ' + error.message; return; }
   areasInventario = data || [];
-  const opciones = areasInventario.map(a => `<option value="${a.id}">${escapar(a.name)}</option>`).join('');
+  const areasMateriasPrimas = areasInventario.filter(a => {
+    const n = (a.name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return n === 'cocina' || n === 'barra/bebestibles' || n === 'barra / bebestibles' || n === 'barra / bebidas' || n === 'barra/bebidas';
+  });
+  const opciones = areasMateriasPrimas.map(a => `<option value="${a.id}">${escapar(a.name)}</option>`).join('');
   document.getElementById('conteoArea').innerHTML = '<option value="">Seleccionar área</option>' + opciones;
-  document.getElementById('filtroConteoArea').innerHTML = '<option value="">Todas las áreas</option>' + opciones;
+  const opcionesFiltro = areasInventario.map(a => `<option value="${a.id}">${escapar(a.name)}</option>`).join('');
+  document.getElementById('filtroConteoArea').innerHTML = '<option value="">Todas las áreas</option>' + opcionesFiltro;
   document.getElementById('conteoFecha').value ||= fechaHoyLocal();
   lineasConteoActuales = [];
   dibujarLineasConteo();
@@ -3134,14 +3139,14 @@ async function cargarItemsConteo() {
   if (!areaId) { itemsConteoActuales = []; dibujarLineasConteo(); return; }
   const { data, error } = await cliente.from('inventory_items')
     .select('id,name,unit,base_unit,item_type,area_id,active')
-    .eq('active', true).eq('area_id', areaId).order('name');
+    .eq('active', true).eq('area_id', areaId).eq('item_type', 'raw_material').order('name');
   if (error) {
     document.getElementById('resultadoConteo').textContent = 'No se pudieron cargar los productos del área: ' + error.message;
     return;
   }
   itemsConteoActuales = data || [];
   dibujarLineasConteo();
-  if (!itemsConteoActuales.length) document.getElementById('lineasConteo').innerHTML = '<p>No hay productos activos asociados a esta área. Primero registra o asigna productos en Materias primas.</p>';
+  if (!itemsConteoActuales.length) document.getElementById('lineasConteo').innerHTML = '<p>No hay materias primas activas asociadas a esta área. Los productos de reventa y los insumos de aseo/papelería no forman parte de este conteo.</p>';
 }
 
 function agregarLineaConteo() {
@@ -3261,7 +3266,7 @@ async function cargarHistorialConteos() {
   if (error) { cont.textContent = 'No se pudo cargar el historial: ' + error.message; return; }
   cont.innerHTML = data?.length ? data.map(x => {
     const areaNombre = areasInventario.find(a => a.id === x.area_id)?.name || 'Área';
-    const tipo = x.count_type === 'initial' ? 'Conteo inicial' : 'Conteo periódico';
+    const tipo = x.count_type === 'initial' ? 'Conteo inicial' : 'Conteo de cierre';
     const estado = x.status === 'reviewed' ? 'Aprobado' : (x.status === 'submitted' ? 'Pendiente de aprobación' : x.status);
     return `<div class="card"><b>${escapar(areaNombre)} · ${tipo}</b><p>${escapar(new Date(x.counted_at).toLocaleString('es-CL'))}</p><p>Responsable: ${escapar(x.responsible_name)}</p><p class="muted">Estado: ${escapar(estado || '—')}</p><button class="secundario" onclick="verDetalleConteo('${x.id}')">Ver conteo</button></div>`;
   }).join('') : '<p>No hay conteos registrados para los filtros seleccionados.</p>';
@@ -3300,7 +3305,7 @@ async function verDetalleConteo(id) {
     items = data || [];
   }
   const areaNombre = areasInventario.find(a => a.id === c.area_id)?.name || 'Área';
-  const tipoConteo = c.count_type === 'initial' ? 'Conteo inicial' : 'Conteo periódico';
+  const tipoConteo = c.count_type === 'initial' ? 'Conteo inicial' : 'Conteo de cierre';
   const estadoConteo = c.status === 'reviewed' ? 'Aprobado' : (c.status === 'submitted' ? 'Pendiente de aprobación' : c.status);
   const botonAprobar = c.count_type === 'initial' && c.status === 'submitted'
     ? `<button onclick="aprobarConteoInicial('${c.id}')">Aprobar y establecer saldo inicial</button>` : '';
