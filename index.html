@@ -392,6 +392,7 @@ h2 { margin-top: 28px; }
           <div class="carrito-pos">
             <div id="carritoPOS"><p class="muted">Aún no agregas productos.</p></div>
             <div class="total-pos" id="totalPedidoPOS">Total: $0</div>
+            <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
             <button type="button" class="secundario" id="btnVerPrecuentaPOS" onclick="imprimirPrecuentaPOS()">Imprimir pre-cuenta</button>
             <div class="pos-historial-pedidos">
               <h3>Pedidos enviados</h3>
@@ -419,7 +420,6 @@ h2 { margin-top: 28px; }
 
             <label for="observacionPedidoPOS">Observaciones generales</label>
             <textarea id="observacionPedidoPOS" placeholder="Indicaciones generales (opcional)"></textarea>
-            <button id="btnEnviarPedido" onclick="enviarPedidoPOS()" disabled>Enviar pedido</button>
             <p id="mensajePedidoPOS" class="resultado"></p>
           </div>
         </aside>
@@ -947,6 +947,16 @@ async function seleccionarMesaPOS(nombre) {
     ' · Cuenta abierta · Saldo: ' + formatoMoneda(Number(cuenta.balance)||0);
   document.getElementById('observacionPedidoPOS').value = '';
   document.getElementById('mensajePedidoPOS').textContent = '';
+  const mensajePago = document.getElementById('mensajePagoCuentaPOS');
+  if (mensajePago) mensajePago.textContent = '';
+  const montoPago = document.getElementById('montoPagoPOS');
+  if (montoPago) montoPago.value = '';
+  const notaPago = document.getElementById('notaPagoPOS');
+  if (notaPago) notaPago.value = '';
+  const botonCerrarCuenta = document.getElementById('btnCerrarCuentaPOS');
+  if (botonCerrarCuenta) { botonCerrarCuenta.disabled = false; botonCerrarCuenta.textContent = 'Cerrar cuenta'; }
+  const botonImprimirPrecuenta = document.getElementById('btnVerPrecuentaPOS');
+  if (botonImprimirPrecuenta) { botonImprimirPrecuenta.disabled = false; botonImprimirPrecuenta.textContent = 'Imprimir pre-cuenta'; }
   document.getElementById('zonaCatalogoPOS').classList.remove('hidden');
   document.getElementById('panelPagosCuentaPOS').classList.toggle('hidden', nombre === 'UBER EATS');
   await actualizarResumenCuentaPOS();
@@ -1548,6 +1558,7 @@ async function registrarPagoCuentaPOS() {
   await actualizarResumenCuentaPOS();
   await cargarHistorialPagosCuentaPOS();
 
+  if (boton) { boton.disabled = false; boton.textContent = 'Cerrar cuenta'; }
   if (cuentaPOSActual && cuentaPOSActual.status === 'closed') {
     salida.textContent = 'Cuenta cerrada. Venta: ' + formatoMoneda(montoVenta) +
       ' · Propina registrada: ' + formatoMoneda(propina) + '. La mesa quedó libre.';
