@@ -568,17 +568,26 @@ h2 { margin-top: 28px; }
   <!-- MATERIAS PRIMAS -->
 
   <section id="panel-materias">
-    <h2>Materias primas</h2>
+    <h2>Administración de inventarios</h2>
 
     <div class="card">
-      <h3 id="tituloMateria">Registrar materia prima</h3>
+      <h3 id="tituloMateria">Registrar artículo de inventario</h3>
+
+      <label>Inventario al que pertenece</label>
+      <select id="materiaGrupoInventario" onchange="configurarGrupoInventario()">
+        <option value="cocina">Cocina</option>
+        <option value="bebestibles">Bebestibles</option>
+        <option value="aseo">Aseo y papelería</option>
+        <option value="anual">Anual · Equipamiento, consolas y controles</option>
+      </select>
+      <small class="muted">Tú administras los artículos de cada inventario. En el inventario anual podrás elegir si pertenece a equipamiento, consolas o controles.</small>
 
       <input type="hidden" id="materiaId">
 
       <label>Nombre</label>
       <input id="materiaNombre" placeholder="Ej.: Queso cheddar">
 
-      <label>Tipo</label>
+      <label>Tipo de artículo</label>
       <select id="materiaTipo">
         <option value="raw_material">Materia prima</option>
         <option value="product">Producto de reventa</option>
@@ -684,7 +693,7 @@ h2 { margin-top: 28px; }
       <p id="resultadoMateria" class="resultado"></p>
     </div>
 
-    <h3>Materias primas registradas</h3>
+    <h3>Artículos registrados en el inventario seleccionado</h3>
 
     <input
       id="buscarMateria"
@@ -2187,6 +2196,46 @@ function calcularMateria() {
 }
 
 // ======================================
+// ADMINISTRACIÓN DE LOS CUATRO INVENTARIOS
+// ======================================
+const gruposInventarioPressStart = {
+  cocina: { areaIds: ['782d60d7-76ee-40c9-9437-4d6044d23574'], tipo: 'raw_material', etiqueta: 'Cocina' },
+  bebestibles: { areaIds: ['58cbc363-66cd-4c24-93bf-539f07a9a279'], tipo: 'raw_material', etiqueta: 'Bebestibles' },
+  aseo: { areaIds: ['7b12643c-06bc-4eb0-82d5-e32a1b7e086c'], tipo: 'supply', etiqueta: 'Aseo y papelería' },
+  anual: { areaIds: ['30179e68-cbc0-4c02-8ec7-00e170ba6981','43e57ca9-9eb0-45e0-b99c-1e4df316acda','03c8196a-2038-45a6-b6b4-cf7345b9c6be'], tipo: 'supply', etiqueta: 'Anual' }
+};
+
+function grupoInventarioDesdeArea(areaId) {
+  for (const [grupo, cfg] of Object.entries(gruposInventarioPressStart)) {
+    if (cfg.areaIds.includes(areaId)) return grupo;
+  }
+  return 'cocina';
+}
+
+function configurarGrupoInventario(areaPreferida = '') {
+  const grupo = document.getElementById('materiaGrupoInventario')?.value || 'cocina';
+  const cfg = gruposInventarioPressStart[grupo];
+  const area = document.getElementById('materiaArea');
+  if (!area || !cfg) return;
+  const nombres = {
+    '782d60d7-76ee-40c9-9437-4d6044d23574': 'Cocina',
+    '58cbc363-66cd-4c24-93bf-539f07a9a279': 'Barra / Bebestibles',
+    '7b12643c-06bc-4eb0-82d5-e32a1b7e086c': 'Aseo y papelería',
+    '30179e68-cbc0-4c02-8ec7-00e170ba6981': 'Consolas',
+    '43e57ca9-9eb0-45e0-b99c-1e4df316acda': 'Controles',
+    '03c8196a-2038-45a6-b6b4-cf7345b9c6be': 'Equipamiento'
+  };
+  area.innerHTML = cfg.areaIds.map(id => `<option value="${id}">${nombres[id]}</option>`).join('');
+  area.value = cfg.areaIds.includes(areaPreferida) ? areaPreferida : cfg.areaIds[0];
+  const tipo = document.getElementById('materiaTipo');
+  if (tipo) {
+    tipo.value = cfg.tipo;
+    tipo.disabled = true;
+  }
+  filtrarMaterias();
+}
+
+// ======================================
 // GUARDAR MATERIAS PRIMAS
 // ======================================
 
@@ -2242,7 +2291,7 @@ async function guardarMateriaPrima() {
     return;
   }
 
-  out.textContent = 'Materia prima guardada correctamente.';
+  out.textContent = 'Artículo guardado correctamente en el inventario seleccionado.';
 
   limpiarMateria(false);
   await cargarMaterias();
@@ -2260,8 +2309,9 @@ function limpiarMateria(limpiarMensaje = true) {
     document.getElementById(id).value = '';
   });
 
+  document.getElementById('materiaGrupoInventario').value = 'cocina';
   document.getElementById('materiaTipo').value = 'raw_material';
-  document.getElementById('materiaArea').value = '782d60d7-76ee-40c9-9437-4d6044d23574';
+  configurarGrupoInventario('782d60d7-76ee-40c9-9437-4d6044d23574');
   document.getElementById('iva').value = '19';
   document.getElementById('ivaRecuperable').value = 'true';
   document.getElementById('unidadCompra').value = 'kg';
@@ -2280,13 +2330,14 @@ function limpiarMateria(limpiarMensaje = true) {
 }
 
 async function cargarMaterias() {
+  configurarGrupoInventario();
   const cont = document.getElementById('listaMaterias');
   cont.textContent = 'Cargando...';
 
   const { data, error } = await cliente
     .from('inventory_items')
     .select(`
-      id,name,item_type,unit,last_unit_cost,minimum_stock,
+      id,name,item_type,area_id,unit,last_unit_cost,minimum_stock,
       purchase_price_final,vat_rate,vat_recoverable,
       purchase_quantity,purchase_unit,base_quantity,
       base_unit,cost_per_base_unit,notes,active
@@ -2309,14 +2360,17 @@ function filtrarMaterias() {
     document.getElementById('buscarMateria').value || ''
   ).toLowerCase();
 
+  const grupo = document.getElementById('materiaGrupoInventario')?.value || 'cocina';
+  const areaIds = gruposInventarioPressStart[grupo]?.areaIds || [];
   const arr = materiasActuales.filter(x =>
-    x.name.toLowerCase().includes(q)
+    areaIds.includes(x.area_id) && x.name.toLowerCase().includes(q)
   );
 
   document.getElementById('listaMaterias').innerHTML = arr.length
     ? arr.map(x => `
       <div class="card">
         <strong>${escapar(x.name)}</strong>
+        <p class="muted">Área: ${escapar(({ '782d60d7-76ee-40c9-9437-4d6044d23574':'Cocina','58cbc363-66cd-4c24-93bf-539f07a9a279':'Bebestibles','7b12643c-06bc-4eb0-82d5-e32a1b7e086c':'Aseo y papelería','30179e68-cbc0-4c02-8ec7-00e170ba6981':'Consolas','43e57ca9-9eb0-45e0-b99c-1e4df316acda':'Controles','03c8196a-2038-45a6-b6b4-cf7345b9c6be':'Equipamiento' })[x.area_id] || 'Sin área')}</p>
 
         <p>
           Unidad base: ${escapar(x.base_unit || x.unit)}
@@ -2344,7 +2398,7 @@ function filtrarMaterias() {
         </button>
       </div>
     `).join('')
-    : '<p>No hay materias primas registradas.</p>';
+    : '<p>Aún no has agregado artículos a este inventario.</p>';
 }
 
 function editarMateria(id) {
@@ -2353,8 +2407,9 @@ function editarMateria(id) {
 
   document.getElementById('materiaId').value = x.id;
   document.getElementById('materiaNombre').value = x.name;
+  document.getElementById('materiaGrupoInventario').value = grupoInventarioDesdeArea(x.area_id);
+  configurarGrupoInventario(x.area_id || '782d60d7-76ee-40c9-9437-4d6044d23574');
   document.getElementById('materiaTipo').value = x.item_type;
-  document.getElementById('materiaArea').value = x.area_id || '782d60d7-76ee-40c9-9437-4d6044d23574';
   document.getElementById('precioFinal').value = x.purchase_price_final ?? '';
   document.getElementById('iva').value = x.vat_rate ?? 19;
   document.getElementById('ivaRecuperable').value =
@@ -2561,7 +2616,7 @@ async function cargarMateriasParaRecetas() {
   const { data, error } = await cliente
     .from('inventory_items')
     .select(`
-      id,name,base_unit,unit,cost_per_base_unit,last_unit_cost
+      id,name,area_id,base_unit,unit,cost_per_base_unit,last_unit_cost
     `)
     .eq('active', true)
     .order('name');
