@@ -3464,7 +3464,7 @@ async function cargarHistorialConteos() {
     const areaNombre = areasInventario.find(a => a.id === x.area_id)?.name || 'Área';
     const tipo = x.count_type === 'initial' ? 'Conteo inicial' : 'Conteo de cierre';
     const estado = x.status === 'reviewed' ? 'Aprobado' : (x.status === 'submitted' ? 'Pendiente de aprobación' : x.status);
-    return `<div class="card"><b>${escapar(areaNombre)} · ${tipo}</b><p>${escapar(new Date(x.counted_at).toLocaleString('es-CL'))}</p><p>Responsable: ${escapar(x.responsible_name)}</p><p class="muted">Estado: ${escapar(estado || '—')}</p><button class="secundario" onclick="verDetalleConteo('${x.id}')">Ver conteo</button></div>`;
+    return `<div class="card"><b>${escapar(areaNombre)} · ${tipo}</b><p>${escapar(new Date(x.counted_at).toLocaleString('es-CL'))}</p><p>Responsable: ${escapar(x.responsible_name)}</p><p class="muted">Estado: ${escapar(estado || '—')}</p><button class="secundario" onclick="window.verDetalleConteo('${x.id}')">Ver conteo</button></div>`;
   }).join('') : '<p>No hay conteos registrados para los filtros seleccionados.</p>';
 }
 
@@ -3486,7 +3486,11 @@ async function aprobarConteoInicial(id) {
 
 async function verDetalleConteo(id) {
   const cont = document.getElementById('detalleConteo');
-  cont.classList.remove('hidden'); cont.textContent = 'Cargando detalle...';
+  if (!cont) { alert('No se encontró el espacio para mostrar el detalle del conteo.'); return; }
+  cont.classList.remove('hidden');
+  cont.textContent = 'Cargando detalle del conteo...';
+  cont.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
   const { data: c, error } = await cliente.from('inventory_counts')
     .select('id,area_id,responsible_name,notes,status,counted_at,count_type,approved_at,approved_by').eq('id', id).single();
   if (error || !c) { cont.textContent = 'No se pudo cargar el conteo: ' + (error?.message || 'No encontrado'); return; }
@@ -3506,8 +3510,15 @@ async function verDetalleConteo(id) {
   const botonAprobar = c.count_type === 'initial' && c.status === 'submitted'
     ? `<button onclick="aprobarConteoInicial('${c.id}')">Aprobar y establecer saldo inicial</button>` : '';
   cont.innerHTML = `<h3>Detalle del conteo · ${escapar(areaNombre)}</h3><p><b>Tipo:</b> ${tipoConteo}</p><p><b>Estado:</b> ${escapar(estadoConteo)}</p><p><b>Fecha:</b> ${escapar(new Date(c.counted_at).toLocaleString('es-CL'))}</p><p><b>Responsable:</b> ${escapar(c.responsible_name)}</p><p><b>Observaciones:</b> ${escapar(c.notes || '—')}</p><h4>Productos y lotes</h4>${(lineas || []).map(x => { const it = items.find(z => z.id === x.item_id); return `<div class="dato"><b>${escapar(it?.name || 'Producto')}</b><br>Cantidad: ${escapar(x.quantity)} ${escapar(it?.base_unit || it?.unit || '')}<br>Lote: ${escapar(x.lot_code || '—')} · Vencimiento: ${escapar(x.expiration_date || '—')}<br>Observación: ${escapar(x.observation || '—')}</div>`; }).join('') || '<p>Sin productos registrados.</p>'}${c.approved_at ? `<p><b>Aprobado:</b> ${escapar(new Date(c.approved_at).toLocaleString('es-CL'))}</p>` : ''}${botonAprobar}<button class="secundario" onclick="document.getElementById('detalleConteo').classList.add('hidden')">Cerrar detalle</button>`;
+  } catch (e) {
+    cont.textContent = 'Ocurrió un error al abrir el conteo: ' + (e?.message || e);
+    console.error('Error al mostrar detalle del conteo:', e);
+  }
 }
 
+
+// Acceso global para el botón del historial de conteos.
+window.verDetalleConteo = verDetalleConteo;
 
 // ======================================
 // IMPRESIÓN TÉRMICA CON QZ TRAY
