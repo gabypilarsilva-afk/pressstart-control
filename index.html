@@ -788,12 +788,14 @@ h2 { margin-top: 28px; }
   <!-- INVENTARIOS -->
   <section id="panel-inventario" class="hidden">
     <h2>Inventarios físicos</h2>
-    <p class="muted">Control físico de materias primas e ingredientes, por área. El conteo inicial establece el saldo de apertura cuando se implementa el inventario. Los conteos de cierre se realizan al finalizar el turno para comparar las existencias físicas con el stock teórico. Guardar un conteo no modifica el stock.</p>
+    <p class="muted">Control físico de los cuatro inventarios de PressStart. Cocina y Bebestibles contienen materias primas; Aseo y papelería contiene insumos; Anual contiene consolas, controles y equipamiento. Selecciona el inventario y, para Anual, su subcategoría. Guardar un conteo no modifica el stock.</p>
     <div class="card">
       <h3>Nuevo conteo</h3>
       <div class="grid">
         <div><label>Tipo de conteo</label><select id="conteoTipo"><option value="initial">Conteo inicial · Apertura de stock</option><option value="periodic">Conteo de cierre · Control de turno</option></select></div>
-        <div><label>Área</label><select id="conteoArea" onchange="cargarItemsConteo()"><option value="">Seleccionar área</option></select><small class="muted">Solo Cocina y Barra/Bebestibles.</small></div>
+        <div><label>Inventario</label><select id="conteoGrupo" onchange="cambiarGrupoConteo()"><option value="">Seleccionar inventario</option><option value="cocina">Cocina</option><option value="bebestibles">Bebestibles</option><option value="aseo">Aseo y papelería</option><option value="anual">Anual</option></select></div>
+        <div id="contenedorSubareaConteo" class="hidden"><label>Subcategoría anual</label><select id="conteoSubarea" onchange="cargarItemsConteo()"><option value="">Seleccionar categoría</option></select></div>
+        <div class="hidden"><label>Área de registro</label><select id="conteoArea" onchange="cargarItemsConteo()"><option value="">Seleccionar área</option></select></div>
         <div><label>Responsable</label><input id="conteoResponsable" placeholder="Nombre de quien realiza el conteo"></div>
         <div><label>Fecha del conteo</label><input id="conteoFecha" type="date"></div>
       </div>
@@ -806,7 +808,7 @@ h2 { margin-top: 28px; }
       <button class="secundario" onclick="agregarLineaConteo()">Añadir producto</button>
       <p id="resultadoConteo" class="resultado"></p>
       <button onclick="guardarConteo()">Guardar conteo físico</button>
-      <p class="muted">El conteo quedará guardado para revisión. Solo la aprobación administrativa del conteo inicial generará movimientos de saldo de apertura. Los conteos de cierre se usarán para comparar diferencias; no modificarán el stock hasta que exista un proceso de ajuste autorizado.</p>
+      <p class="muted">El conteo quedará guardado para revisión. Solo la aprobación administrativa de un conteo inicial generará movimientos de saldo de apertura. Los conteos periódicos quedarán como control físico y no modificarán el stock automáticamente.</p>
     </div>
     <h3>Historial de conteos</h3>
     <div class="grid">
@@ -3227,49 +3229,102 @@ let lineasConteoActuales = [];
 
 async function cargarPanelInventario() {
   const out = document.getElementById('resultadoConteo');
-  out.textContent = 'Cargando áreas...';
+  out.textContent = 'Cargando inventarios...';
   const { data, error } = await cliente.from('areas')
     .select('id,name,description,active').eq('active', true).order('name');
   if (error) { out.textContent = 'No se pudieron cargar las áreas: ' + error.message; return; }
   areasInventario = data || [];
-  const areasMateriasPrimas = areasInventario.filter(a => {
-    const n = (a.name || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    return n === 'cocina' || n === 'barra/bebestibles' || n === 'barra / bebestibles' || n === 'barra / bebidas' || n === 'barra/bebidas';
-  });
-  const opciones = areasMateriasPrimas.map(a => `<option value="${a.id}">${escapar(a.name)}</option>`).join('');
-  document.getElementById('conteoArea').innerHTML = '<option value="">Seleccionar área</option>' + opciones;
   const opcionesFiltro = areasInventario.map(a => `<option value="${a.id}">${escapar(a.name)}</option>`).join('');
   document.getElementById('filtroConteoArea').innerHTML = '<option value="">Todas las áreas</option>' + opcionesFiltro;
+  document.getElementById('conteoGrupo').value = '';
+  document.getElementById('conteoArea').innerHTML = '<option value="">Seleccionar área</option>';
+  document.getElementById('conteoSubarea').innerHTML = '<option value="">Seleccionar categoría</option>';
+  document.getElementById('contenedorSubareaConteo').classList.add('hidden');
   document.getElementById('conteoFecha').value ||= fechaHoyLocal();
+  itemsConteoActuales = [];
   lineasConteoActuales = [];
   dibujarLineasConteo();
   out.textContent = '';
   await cargarHistorialConteos();
 }
 
+function buscarAreaConteo(nombre) {
+  const normalizar = v => (v || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/\s*\/\s*/g, '/');
+  const objetivo = normalizar(nombre);
+  return areasInventario.find(a => normalizar(a.name) === objetivo);
+}
+
+async function cambiarGrupoConteo() {
+  const grupo = document.getElementById('conteoGrupo').value;
+  const areaSelect = document.getElementById('conteoArea');
+  const subCont = document.getElementById('contenedorSubareaConteo');
+  const subSelect = document.getElementById('conteoSubarea');
+  itemsConteoActuales = [];
+  lineasConteoActuales = [];
+  areaSelect.innerHTML = '<option value="">Seleccionar área</option>';
+  subSelect.innerHTML = '<option value="">Seleccionar categoría</option>';
+  if (!grupo) { subCont.classList.add('hidden'); dibujarLineasConteo(); return; }
+
+  if (grupo === 'anual') {
+    subCont.classList.remove('hidden');
+    const subareas = [
+      { nombre: 'Consolas', clave: 'Consolas' },
+      { nombre: 'Controles', clave: 'Controles' },
+      { nombre: 'Equipamiento', clave: 'Equipamiento' }
+    ];
+    subSelect.innerHTML += subareas.map(x => {
+      const area = buscarAreaConteo(x.clave);
+      return area ? `<option value="${area.id}">${escapar(x.nombre)}</option>` : '';
+    }).join('');
+  } else {
+    subCont.classList.add('hidden');
+    const nombres = { cocina: 'Cocina', bebestibles: 'Barra/Bebestibles', aseo: 'Aseo y papelería' };
+    const area = buscarAreaConteo(nombres[grupo]);
+    if (!area && grupo === 'bebestibles') {
+      const alternativa = areasInventario.find(a => /barra.*bebestibles|bebestibles|barra.*bebidas/.test((a.name || '').toLowerCase()));
+      if (alternativa) areaSelect.innerHTML += `<option value="${alternativa.id}">${escapar(alternativa.name)}</option>`;
+    } else if (area) {
+      areaSelect.innerHTML += `<option value="${area.id}">${escapar(area.name)}</option>`;
+    }
+    const first = areaSelect.querySelector('option[value]:not([value=""])');
+    if (first) { areaSelect.value = first.value; await cargarItemsConteo(); return; }
+  }
+  dibujarLineasConteo();
+}
+
 async function cargarItemsConteo() {
-  const areaId = document.getElementById('conteoArea').value;
+  const grupo = document.getElementById('conteoGrupo').value;
+  const areaId = grupo === 'anual'
+    ? document.getElementById('conteoSubarea').value
+    : document.getElementById('conteoArea').value;
+  document.getElementById('conteoArea').innerHTML = areaId ? `<option value="${areaId}">${escapar(areasInventario.find(a => a.id === areaId)?.name || 'Área seleccionada')}</option>` : '<option value="">Seleccionar área</option>';
   lineasConteoActuales = [];
   if (!areaId) { itemsConteoActuales = []; dibujarLineasConteo(); return; }
+  const tipo = (grupo === 'cocina' || grupo === 'bebestibles') ? 'raw_material' : 'supply';
   const { data, error } = await cliente.from('inventory_items')
     .select('id,name,unit,base_unit,item_type,area_id,active')
-    .eq('active', true).eq('area_id', areaId).eq('item_type', 'raw_material').order('name');
+    .eq('active', true).eq('area_id', areaId).eq('item_type', tipo).order('name');
   if (error) {
-    document.getElementById('resultadoConteo').textContent = 'No se pudieron cargar los productos del área: ' + error.message;
+    document.getElementById('resultadoConteo').textContent = 'No se pudieron cargar los productos del inventario: ' + error.message;
     return;
   }
   itemsConteoActuales = data || [];
   dibujarLineasConteo();
-  if (!itemsConteoActuales.length) document.getElementById('lineasConteo').innerHTML = '<p>No hay materias primas activas asociadas a esta área. Los productos de reventa y los insumos de aseo/papelería no forman parte de este conteo.</p>';
+  if (!itemsConteoActuales.length) {
+    const etiquetas = { cocina: 'Cocina', bebestibles: 'Bebestibles', aseo: 'Aseo y papelería', anual: 'esta categoría anual' };
+    document.getElementById('lineasConteo').innerHTML = `<p>No hay artículos activos registrados en ${etiquetas[grupo] || 'esta categoría'}. Primero agrégalos desde Administración de inventarios.</p>`;
+  }
 }
 
 function agregarLineaConteo() {
-  if (!document.getElementById('conteoArea').value) {
-    document.getElementById('resultadoConteo').textContent = 'Selecciona un área antes de añadir productos.';
+  const grupo = document.getElementById('conteoGrupo').value;
+  const areaId = grupo === 'anual' ? document.getElementById('conteoSubarea').value : document.getElementById('conteoArea').value;
+  if (!grupo || !areaId) {
+    document.getElementById('resultadoConteo').textContent = grupo === 'anual' ? 'Selecciona una subcategoría anual.' : 'Selecciona un inventario antes de añadir productos.';
     return;
   }
   if (!itemsConteoActuales.length) {
-    document.getElementById('resultadoConteo').textContent = 'No hay productos registrados en esta área para contar.';
+    document.getElementById('resultadoConteo').textContent = 'No hay artículos registrados en esta categoría para contar.';
     return;
   }
   lineasConteoActuales.push({ item_id: '', quantity: '', lot_code: '', expiration_date: '', observation: '' });
@@ -3293,17 +3348,17 @@ function dibujarLineasConteo() {
   const opciones = itemsConteoActuales.map(x => `<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit || x.unit || 'un')}</option>`).join('');
   cont.innerHTML = lineasConteoActuales.map((x, i) => `
     <div class="card">
-      <label>Producto / lote ${i + 1}</label>
+      <label>Artículo / lote ${i + 1}</label>
       <select onchange="actualizarLineaConteo(${i},'item_id',this.value)">
-        <option value="">Seleccionar producto</option>${opciones}
+        <option value="">Seleccionar artículo</option>${opciones}
       </select>
       <div class="grid">
         <div><label>Cantidad física</label><input type="number" min="0" step="any" value="${escapar(x.quantity)}" onchange="actualizarLineaConteo(${i},'quantity',this.value)" placeholder="Cantidad"></div>
-        <div><label>Lote</label><input value="${escapar(x.lot_code)}" onchange="actualizarLineaConteo(${i},'lot_code',this.value)" placeholder="Código de lote"></div>
-        <div><label>Vencimiento</label><input type="date" value="${escapar(x.expiration_date)}" onchange="actualizarLineaConteo(${i},'expiration_date',this.value)"></div>
+        <div><label>Lote (si corresponde)</label><input value="${escapar(x.lot_code)}" onchange="actualizarLineaConteo(${i},'lot_code',this.value)" placeholder="Código de lote"></div>
+        <div><label>Vencimiento (si corresponde)</label><input type="date" value="${escapar(x.expiration_date)}" onchange="actualizarLineaConteo(${i},'expiration_date',this.value)"></div>
       </div>
       <label>Observación</label><input value="${escapar(x.observation)}" onchange="actualizarLineaConteo(${i},'observation',this.value)" placeholder="Estado, ubicación u observación">
-      <button class="secundario" onclick="eliminarLineaConteo(${i})">Quitar producto</button>
+      <button class="secundario" onclick="eliminarLineaConteo(${i})">Quitar artículo</button>
     </div>`).join('');
   lineasConteoActuales.forEach((x, i) => {
     const selects = cont.querySelectorAll('select');
