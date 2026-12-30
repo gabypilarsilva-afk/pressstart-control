@@ -804,8 +804,9 @@ h2 { margin-top: 28px; }
       <textarea id="conteoNotas" placeholder="Observaciones del inventario"></textarea>
       <hr>
       <h3>Productos contados</h3>
-      <p class="muted">Selecciona un producto e ingresa su cantidad física en la unidad base. Puedes repetir un producto si corresponde a lotes distintos. Si ingresas un lote, registra también su vencimiento.</p>
+      <p class="muted">Selecciona un producto e ingresa su cantidad física en la unidad base. Puedes repetir un producto si corresponde a lotes distintos. El sistema sumará automáticamente las cantidades de sus lotes y mostrará un total por artículo. Si ingresas un lote, registra también su vencimiento.</p>
       <div id="lineasConteo"></div>
+      <div id="resumenTotalesConteo" class="card"><p class="muted">Los totales por artículo aparecerán a medida que ingreses cantidades.</p></div>
       <button class="secundario" onclick="agregarLineaConteo()">Añadir producto</button>
       <p id="resultadoConteo" class="resultado"></p>
       <button onclick="guardarConteo()">Guardar conteo físico</button>
@@ -3336,6 +3337,7 @@ function agregarLineaConteo() {
 function actualizarLineaConteo(index, campo, valor) {
   if (!lineasConteoActuales[index]) return;
   lineasConteoActuales[index][campo] = valor;
+  if (campo === 'item_id' || campo === 'quantity') actualizarResumenConteo();
 }
 
 function eliminarLineaConteo(index) {
@@ -3343,10 +3345,32 @@ function eliminarLineaConteo(index) {
   dibujarLineasConteo();
 }
 
+function actualizarResumenConteo() {
+  const resumen = document.getElementById('resumenTotalesConteo');
+  if (!resumen) return;
+  const totales = new Map();
+  lineasConteoActuales.forEach(linea => {
+    if (!linea.item_id || linea.quantity === '' || !Number.isFinite(Number(linea.quantity))) return;
+    const item = itemsConteoActuales.find(x => x.id === linea.item_id);
+    if (!item) return;
+    const actual = totales.get(linea.item_id) || { nombre: item.name, cantidad: 0, unidad: item.base_unit || item.unit || 'un', lotes: 0 };
+    actual.cantidad += Number(linea.quantity);
+    if ((linea.lot_code || '').trim()) actual.lotes += 1;
+    totales.set(linea.item_id, actual);
+  });
+  if (!totales.size) {
+    resumen.innerHTML = '<p class="muted">Los totales por artículo aparecerán a medida que ingreses cantidades.</p>';
+    return;
+  }
+  resumen.innerHTML = '<h4>Totales por artículo</h4>' + [...totales.values()].map(x =>
+    `<div class="dato"><b>${escapar(x.nombre)}</b><br>Total físico: ${escapar(Number(x.cantidad.toFixed(4)))} ${escapar(x.unidad)}${x.lotes ? `<br>Lotes registrados: ${x.lotes}` : ''}</div>`
+  ).join('');
+}
+
 function dibujarLineasConteo() {
   const cont = document.getElementById('lineasConteo');
   if (!cont) return;
-  if (!lineasConteoActuales.length) { cont.innerHTML = '<p class="muted">Aún no agregas productos al conteo.</p>'; return; }
+  if (!lineasConteoActuales.length) { cont.innerHTML = '<p class="muted">Aún no agregas productos al conteo.</p>'; actualizarResumenConteo(); return; }
   const opciones = itemsConteoActuales.map(x => `<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit || x.unit || 'un')}</option>`).join('');
   cont.innerHTML = lineasConteoActuales.map((x, i) => `
     <div class="card">
@@ -3366,6 +3390,7 @@ function dibujarLineasConteo() {
     const selects = cont.querySelectorAll('select');
     if (selects[i]) selects[i].value = x.item_id;
   });
+  actualizarResumenConteo();
 }
 
 async function guardarConteo() {
