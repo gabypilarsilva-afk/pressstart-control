@@ -606,8 +606,9 @@ h2 { margin-top: 28px; }
       <label>Tipo de artículo</label>
       <select id="materiaTipo">
         <option value="raw_material">Materia prima</option>
-        <option value="product">Producto de reventa</option>
-        <option value="supply">Insumo</option>
+        <option value="beverage">Bebestible</option>
+        <option value="supplies">Insumo</option>
+        <option value="equipment">Equipamiento</option>
       </select>
 
       <label>Área de almacenamiento</label>
@@ -2220,9 +2221,9 @@ function calcularMateria() {
 // ======================================
 const gruposInventarioPressStart = {
   cocina: { areaIds: ['782d60d7-76ee-40c9-9437-4d6044d23574'], tipo: 'raw_material', etiqueta: 'Cocina' },
-  bebestibles: { areaIds: ['58cbc363-66cd-4c24-93bf-539f07a9a279'], tipo: 'raw_material', etiqueta: 'Bebestibles' },
-  aseo: { areaIds: ['7b12643c-06bc-4eb0-82d5-e32a1b7e086c'], tipo: 'supply', etiqueta: 'Aseo y papelería' },
-  anual: { areaIds: ['30179e68-cbc0-4c02-8ec7-00e170ba6981','43e57ca9-9eb0-45e0-b99c-1e4df316acda','03c8196a-2038-45a6-b6b4-cf7345b9c6be'], tipo: 'supply', etiqueta: 'Anual' }
+  bebestibles: { areaIds: ['58cbc363-66cd-4c24-93bf-539f07a9a279'], tipo: 'beverage', etiqueta: 'Bebestibles' },
+  aseo: { areaIds: ['7b12643c-06bc-4eb0-82d5-e32a1b7e086c'], tipo: 'supplies', etiqueta: 'Aseo y papelería' },
+  anual: { areaIds: ['30179e68-cbc0-4c02-8ec7-00e170ba6981','43e57ca9-9eb0-45e0-b99c-1e4df316acda','03c8196a-2038-45a6-b6b4-cf7345b9c6be'], tipo: 'equipment', etiqueta: 'Anual' }
 };
 
 function grupoInventarioDesdeArea(areaId) {
@@ -2289,7 +2290,7 @@ async function guardarMateriaPrima() {
       name: nombre,
       sku: document.getElementById('anualSku').value.trim() || null,
       area_id: document.getElementById('materiaArea').value,
-      item_type: 'supply',
+      item_type: 'equipment',
       unit: 'un',
       minimum_stock: 0,
       last_unit_cost: 0,
@@ -3300,7 +3301,8 @@ async function cargarItemsConteo() {
   document.getElementById('conteoArea').innerHTML = areaId ? `<option value="${areaId}">${escapar(areasInventario.find(a => a.id === areaId)?.name || 'Área seleccionada')}</option>` : '<option value="">Seleccionar área</option>';
   lineasConteoActuales = [];
   if (!areaId) { itemsConteoActuales = []; dibujarLineasConteo(); return; }
-  const tipo = (grupo === 'cocina' || grupo === 'bebestibles') ? 'raw_material' : 'supply';
+  const tiposConteo = { cocina: 'raw_material', bebestibles: 'beverage', aseo: 'supplies', anual: 'equipment' };
+  const tipo = tiposConteo[grupo];
   const { data, error } = await cliente.from('inventory_items')
     .select('id,name,unit,base_unit,item_type,area_id,active')
     .eq('active', true).eq('area_id', areaId).eq('item_type', tipo).order('name');
