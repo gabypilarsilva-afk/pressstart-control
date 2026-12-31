@@ -409,6 +409,7 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-materias')">Materias primas</button>
     <button onclick="mostrarPanel('panel-recetas')">Recetas comerciales</button>
     <button onclick="mostrarPanel('panel-recetas-base')">Recetas base y producción</button>
+    <button onclick="mostrarPanel('panel-promociones')">Promociones</button>
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
     <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
     <button onclick="mostrarPanel('panel-impresion')">Impresoras</button>
@@ -999,6 +1000,42 @@ h2 { margin-top: 28px; }
       <div id="historialProduccionBase">Sin cargar.</div>
     </div>
   </section>
+
+  <!-- ETAPA 13.2.2: ADMINISTRACIÓN DE PROMOCIONES -->
+  <section id="panel-promociones" class="hidden">
+    <h2>Administración de promociones</h2>
+    <p class="muted">Crea promociones de precio fijo y define sus productos componentes. La personalización de ingredientes y extras se incorporará en las siguientes etapas. Este panel no modifica inventario ni pedidos existentes.</p>
+    <div class="card">
+      <h3 id="tituloPromocion">Nueva promoción</h3>
+      <input type="hidden" id="promocionId">
+      <label for="promocionNombre">Nombre de la promoción</label>
+      <input id="promocionNombre" maxlength="120" placeholder="Ej.: Combo gamer familiar">
+      <label for="promocionDescripcion">Descripción</label>
+      <textarea id="promocionDescripcion" rows="2" placeholder="Descripción visible para administración"></textarea>
+      <label for="promocionPrecio">Precio fijo de la promoción ($)</label>
+      <input id="promocionPrecio" type="number" min="0" step="1" placeholder="Ej.: 15990">
+      <div class="grid">
+        <div><label for="promocionDesde">Válida desde (opcional)</label><input id="promocionDesde" type="date"></div>
+        <div><label for="promocionHasta">Válida hasta (opcional)</label><input id="promocionHasta" type="date"></div>
+      </div>
+      <label for="promocionNotas">Notas internas</label>
+      <textarea id="promocionNotas" rows="2"></textarea>
+      <h3>Productos incluidos</h3>
+      <p class="muted">Selecciona recetas comerciales existentes y define cuántas unidades incluye la promoción. Puedes agregar más de un producto y repetir una receta en líneas separadas si necesitas distinguir componentes.</p>
+      <div id="promocionComponentes"></div>
+      <button type="button" class="secundario" onclick="agregarComponentePromocion()">Añadir producto</button>
+      <div class="acciones-formulario" style="margin-top:14px">
+        <button type="button" id="btnGuardarPromocion" onclick="guardarPromocion()">Guardar promoción</button>
+        <button type="button" class="secundario" onclick="limpiarFormularioPromocion()">Limpiar</button>
+      </div>
+      <p id="resultadoPromocion" class="resultado"></p>
+    </div>
+    <div class="card">
+      <h3>Promociones registradas</h3>
+      <button type="button" class="secundario" onclick="cargarPromociones()">Actualizar lista</button>
+      <div id="listaPromociones">Cargando promociones...</div>
+    </div>
+  </section>
 </section>
 
 </main>
@@ -1055,7 +1092,7 @@ function nombreCategoria(categoria) {
 // ======================================
 
 function mostrarPanel(id) {
-  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-recetas-base','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
+  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-recetas-base','panel-promociones','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
     const panel = document.getElementById(panelId);
     if (panel) panel.classList.toggle('hidden', id !== panelId);
   });
@@ -1065,6 +1102,7 @@ function mostrarPanel(id) {
   if (id === 'panel-materias') cargarMaterias();
   if (id === 'panel-recetas') cargarPanelRecetas();
   if (id === 'panel-recetas-base') cargarPanelRecetasBase();
+  if (id === 'panel-promociones') cargarPanelPromociones();
   if (id === 'panel-compras') cargarPanelCompras();
   if (id === 'panel-inventario') cargarPanelInventario();
   if (id === 'panel-cierre-caja') { prepararInicioCierreCajaPOS(); consultarResumenCierrePOS(); cargarHistorialCierresCajaPOS(); }
@@ -3956,6 +3994,163 @@ async function finalizarLoteProduccionBase(batchId) {
   await cargarLotesProduccionBase();
 }
 
+
+// ======================================
+// ETAPA 13.2.2: ADMINISTRACIÓN DE PROMOCIONES
+// ======================================
+let recetasParaPromociones = [];
+let promocionesActuales = [];
+
+async function cargarPanelPromociones() {
+  await cargarRecetasParaPromociones();
+  await cargarPromociones();
+  if (!document.querySelector('#promocionComponentes .promocion-componente')) agregarComponentePromocion();
+}
+
+async function cargarRecetasParaPromociones() {
+  const { data, error } = await cliente.from('recipes')
+    .select('id,name,category,sale_price,active')
+    .eq('active', true).order('name');
+  if (error) {
+    document.getElementById('resultadoPromocion').textContent = 'No se pudieron cargar las recetas comerciales: ' + error.message;
+    console.error(error);
+    return;
+  }
+  recetasParaPromociones = data || [];
+  document.querySelectorAll('#promocionComponentes select').forEach(sel => {
+    const actual = sel.value;
+    sel.innerHTML = '<option value="">Seleccionar producto</option>' + recetasParaPromociones.map(r =>
+      `<option value="${r.id}">${escapar(r.name)} · ${formatoMoneda(r.sale_price || 0)}</option>`).join('');
+    if (recetasParaPromociones.some(r => r.id === actual)) sel.value = actual;
+  });
+}
+
+function agregarComponentePromocion(recetaId = '', cantidad = 1, etiqueta = '') {
+  const cont = document.getElementById('promocionComponentes');
+  const fila = document.createElement('div');
+  fila.className = 'promocion-componente card';
+  fila.style.marginBottom = '10px';
+  const opciones = '<option value="">Seleccionar producto</option>' + recetasParaPromociones.map(r =>
+    `<option value="${r.id}" ${r.id === recetaId ? 'selected' : ''}>${escapar(r.name)} · ${formatoMoneda(r.sale_price || 0)}</option>`).join('');
+  fila.innerHTML = `<label>Producto incluido</label><select class="promo-receta">${opciones}</select>
+    <div class="grid"><div><label>Cantidad</label><input class="promo-cantidad" type="number" min="0.001" step="any" value="${Number(cantidad) || 1}"></div>
+    <div><label>Nombre del componente (opcional)</label><input class="promo-etiqueta" maxlength="120" value="${escapar(etiqueta)}" placeholder="Ej.: Hamburguesa 1"></div></div>
+    <button type="button" class="secundario" onclick="this.closest('.promocion-componente').remove()">Quitar componente</button>`;
+  cont.appendChild(fila);
+}
+
+function limpiarFormularioPromocion() {
+  document.getElementById('promocionId').value = '';
+  document.getElementById('promocionNombre').value = '';
+  document.getElementById('promocionDescripcion').value = '';
+  document.getElementById('promocionPrecio').value = '';
+  document.getElementById('promocionDesde').value = '';
+  document.getElementById('promocionHasta').value = '';
+  document.getElementById('promocionNotas').value = '';
+  document.getElementById('promocionComponentes').innerHTML = '';
+  document.getElementById('tituloPromocion').textContent = 'Nueva promoción';
+  document.getElementById('btnGuardarPromocion').textContent = 'Guardar promoción';
+  document.getElementById('resultadoPromocion').textContent = '';
+  agregarComponentePromocion();
+}
+
+async function guardarPromocion() {
+  const salida = document.getElementById('resultadoPromocion');
+  const id = document.getElementById('promocionId').value || null;
+  const nombre = document.getElementById('promocionNombre').value.trim();
+  const precio = Number(document.getElementById('promocionPrecio').value);
+  const desde = document.getElementById('promocionDesde').value || null;
+  const hasta = document.getElementById('promocionHasta').value || null;
+  const filas = [...document.querySelectorAll('#promocionComponentes .promocion-componente')];
+  const componentes = filas.map(f => ({
+    recipe_id: f.querySelector('.promo-receta').value,
+    quantity: Number(f.querySelector('.promo-cantidad').value),
+    component_label: f.querySelector('.promo-etiqueta').value.trim() || null
+  }));
+  if (!nombre) { salida.textContent = 'Ingresa el nombre de la promoción.'; return; }
+  if (!Number.isFinite(precio) || precio < 0) { salida.textContent = 'Ingresa un precio fijo válido, igual o superior a cero.'; return; }
+  if (desde && hasta && hasta < desde) { salida.textContent = 'La fecha de término no puede ser anterior a la fecha de inicio.'; return; }
+  if (!componentes.length || componentes.some(c => !c.recipe_id || !(c.quantity > 0))) {
+    salida.textContent = 'Agrega al menos un producto y verifica que todos tengan receta y cantidad válida.'; return;
+  }
+  const recetaIds = new Set(recetasParaPromociones.map(r => r.id));
+  if (componentes.some(c => !recetaIds.has(c.recipe_id))) { salida.textContent = 'Hay un producto seleccionado que ya no está activo. Actualiza la lista.'; return; }
+  const payload = {name:nombre,description:document.getElementById('promocionDescripcion').value.trim() || null,
+    sale_price:precio,valid_from:desde,valid_until:hasta,notes:document.getElementById('promocionNotas').value.trim() || null};
+  const boton = document.getElementById('btnGuardarPromocion');
+  boton.disabled = true; salida.textContent = 'Guardando promoción...';
+  let promotionId = id;
+  if (id) {
+    const {error} = await cliente.from('pos_promotions').update(payload).eq('id',id);
+    if (error) { salida.textContent = 'No se pudo actualizar la promoción: ' + error.message; boton.disabled=false; return; }
+    const {error:delError} = await cliente.from('pos_promotion_items').delete().eq('promotion_id',id);
+    if (delError) { salida.textContent = 'Se actualizó la promoción, pero no se pudieron reemplazar sus componentes: ' + delError.message; boton.disabled=false; return; }
+  } else {
+    const {data,error} = await cliente.from('pos_promotions').insert(payload).select('id').single();
+    if (error) { salida.textContent = 'No se pudo crear la promoción: ' + error.message; boton.disabled=false; return; }
+    promotionId = data.id;
+  }
+  const lineas = componentes.map((c,i)=>({promotion_id:promotionId,recipe_id:c.recipe_id,quantity:c.quantity,component_label:c.component_label,sort_order:i,active:true}));
+  const {error:lineError} = await cliente.from('pos_promotion_items').insert(lineas);
+  if (lineError) {
+    salida.textContent = 'La promoción quedó guardada, pero hubo un problema al guardar sus productos: ' + lineError.message + '. Edita la promoción para completar sus componentes.';
+    boton.disabled=false; await cargarPromociones(); return;
+  }
+  salida.textContent = 'Promoción guardada correctamente. No se modificó inventario ni pedidos.';
+  boton.disabled=false;
+  limpiarFormularioPromocion();
+  await cargarPromociones();
+}
+
+async function cargarPromociones() {
+  const cont = document.getElementById('listaPromociones');
+  if (!cont) return;
+  cont.textContent = 'Cargando promociones...';
+  const {data,error} = await cliente.from('pos_promotions')
+    .select('id,name,description,sale_price,active,valid_from,valid_until,notes,created_at')
+    .order('created_at',{ascending:false});
+  if (error) { cont.textContent = 'No se pudieron cargar las promociones: ' + error.message; console.error(error); return; }
+  promocionesActuales = data || [];
+  if (!promocionesActuales.length) { cont.innerHTML = '<p>Aún no hay promociones registradas.</p>'; return; }
+  const {data:items,error:itemError} = await cliente.from('pos_promotion_items')
+    .select('id,promotion_id,recipe_id,quantity,component_label,sort_order,active,recipes(name)')
+    .in('promotion_id',promocionesActuales.map(p=>p.id)).order('sort_order');
+  if (itemError) { cont.textContent = 'Se cargaron las promociones, pero no sus productos: ' + itemError.message; return; }
+  cont.innerHTML = promocionesActuales.map(p=>{
+    const comps=(items||[]).filter(x=>x.promotion_id===p.id);
+    const vigencia=[p.valid_from?'Desde '+escapar(p.valid_from):'',p.valid_until?'Hasta '+escapar(p.valid_until):''].filter(Boolean).join(' · ') || 'Sin fechas de vigencia';
+    return `<div class="card" style="margin:12px 0"><div class="grid"><div><h3>${escapar(p.name)}</h3><strong>${formatoMoneda(p.sale_price)}</strong><p>${escapar(p.description||'Sin descripción')}</p><p class="muted">${vigencia} · ${p.active?'Activa':'Inactiva'}</p><p>${comps.length?comps.map(c=>`${Number(c.quantity).toLocaleString('es-CL')} × ${escapar(c.component_label||c.recipes?.name||'Producto')}`).join('<br>'):'Sin productos asociados'}</p></div><div><button type="button" onclick="editarPromocion('${p.id}')">Editar</button><button type="button" class="secundario" onclick="cambiarEstadoPromocion('${p.id}',${!p.active})">${p.active?'Desactivar':'Activar'}</button></div></div></div>`;
+  }).join('');
+}
+
+async function editarPromocion(id) {
+  const p = promocionesActuales.find(x=>x.id===id); if (!p) return;
+  const {data,error} = await cliente.from('pos_promotion_items')
+    .select('recipe_id,quantity,component_label,sort_order').eq('promotion_id',id).order('sort_order');
+  if (error) { alert('No se pudieron cargar los componentes: '+error.message); return; }
+  document.getElementById('promocionId').value=p.id;
+  document.getElementById('promocionNombre').value=p.name||'';
+  document.getElementById('promocionDescripcion').value=p.description||'';
+  document.getElementById('promocionPrecio').value=p.sale_price;
+  document.getElementById('promocionDesde').value=p.valid_from||'';
+  document.getElementById('promocionHasta').value=p.valid_until||'';
+  document.getElementById('promocionNotas').value=p.notes||'';
+  document.getElementById('promocionComponentes').innerHTML='';
+  (data||[]).forEach(c=>agregarComponentePromocion(c.recipe_id,c.quantity,c.component_label||''));
+  if (!data?.length) agregarComponentePromocion();
+  document.getElementById('tituloPromocion').textContent='Editar promoción';
+  document.getElementById('btnGuardarPromocion').textContent='Guardar cambios';
+  document.getElementById('resultadoPromocion').textContent='';
+  document.getElementById('panel-promociones').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+async function cambiarEstadoPromocion(id,active) {
+  const p=promocionesActuales.find(x=>x.id===id); if(!p)return;
+  if(!confirm(`¿Confirmas ${active?'activar':'desactivar'} la promoción "${p.name}"?`))return;
+  const {error}=await cliente.from('pos_promotions').update({active}).eq('id',id);
+  if(error){alert('No se pudo cambiar el estado: '+error.message);return;}
+  await cargarPromociones();
+}
 
 // ======================================
 // INICIO
