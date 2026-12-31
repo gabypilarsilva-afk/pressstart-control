@@ -344,6 +344,16 @@ h2 { margin-top: 28px; }
 .dashboard-tabla{width:100%;border-collapse:collapse;font-size:13px}.dashboard-tabla th,.dashboard-tabla td{text-align:left;padding:9px 6px;border-bottom:1px solid #e2e4ec}.dashboard-tabla th:last-child,.dashboard-tabla td:last-child{text-align:right}.dashboard-vacio{color:#666;font-size:13px}
 @media(max-width:520px){.dashboard-bar-row{grid-template-columns:75px minmax(45px,1fr) auto;font-size:12px}.dashboard-panel{padding:12px}}
 
+
+/* Etapa 12.2: recetas base y planificación de producción */
+.base-receta-ingrediente{display:grid;grid-template-columns:minmax(180px,2fr) minmax(90px,1fr) minmax(70px,.7fr) auto;gap:8px;align-items:end;margin:10px 0;padding:12px;border:1px solid #d9dce8;border-radius:10px;background:#fff}
+.base-receta-ingrediente input,.base-receta-ingrediente select{margin-bottom:6px}
+.base-receta-resumen{background:#f7f7f2;border:1px solid #e1e3ec;border-radius:10px;padding:14px;margin:12px 0}
+.base-receta-card{background:#fff;border:1px solid #d9dce8;border-radius:12px;padding:14px;margin:10px 0}
+.base-receta-card h4{margin:0 0 8px}
+.base-lote-card{background:#fff;border:1px solid #d9dce8;border-radius:10px;padding:12px;margin:8px 0}
+@media(max-width:650px){.base-receta-ingrediente{grid-template-columns:1fr 1fr}.base-receta-ingrediente .base-nombre{grid-column:1/-1}}
+
 </style>
 </head>
 
@@ -396,7 +406,8 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-dashboard')">Dashboard</button>
     <button onclick="mostrarPanel('panel-pos')">POS</button>
     <button onclick="mostrarPanel('panel-materias')">Materias primas</button>
-    <button onclick="mostrarPanel('panel-recetas')">Recetas</button>
+    <button onclick="mostrarPanel('panel-recetas')">Recetas comerciales</button>
+    <button onclick="mostrarPanel('panel-recetas-base')">Recetas base y producción</button>
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
     <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
     <button onclick="mostrarPanel('panel-impresion')">Impresoras</button>
@@ -927,6 +938,63 @@ h2 { margin-top: 28px; }
     <input id="buscarRecetaAdmin" placeholder="Buscar receta..." oninput="filtrarRecetasAdmin()">
     <div id="listaRecetasAdmin">Cargando recetas...</div>
   </section>
+
+  <!-- ETAPA 12.2: RECETAS BASE Y PRODUCCIÓN POR LOTES -->
+  <section id="panel-recetas-base" class="hidden">
+    <h2>Recetas base y producción</h2>
+    <p class="muted">Registra formulaciones reutilizables como salsas, cebolla caramelizada y mezcla de hamburguesas. La producción se guarda inicialmente como borrador: esta etapa no descuenta materias primas ni ingresa producto terminado al stock.</p>
+
+    <div class="card">
+      <h3 id="tituloRecetaBase">Nueva receta base</h3>
+      <input type="hidden" id="recetaBaseId">
+      <label>Nombre de la preparación</label>
+      <input id="recetaBaseNombre" placeholder="Ej.: Cebolla caramelizada">
+      <label>Descripción (opcional)</label>
+      <textarea id="recetaBaseDescripcion" rows="2" placeholder="Uso o características de la preparación"></textarea>
+      <div class="grid">
+        <div><label>Rendimiento estándar</label><input id="recetaBaseRendimiento" type="number" min="0.0001" step="any" value="1000" oninput="calcularCostoRecetaBase()"></div>
+        <div><label>Unidad de rendimiento</label><select id="recetaBaseUnidad" onchange="calcularCostoRecetaBase()"><option value="g">Gramos (g)</option><option value="ml">Mililitros (ml)</option><option value="un">Unidades (un)</option></select></div>
+      </div>
+      <h3>Ingredientes de la formulación</h3>
+      <p class="muted">Se muestran materias primas de Cocina y Bebestibles. La cantidad debe expresarse en la unidad base del artículo: gramos, mililitros o unidades.</p>
+      <div id="ingredientesRecetaBase"></div>
+      <button type="button" class="secundario" onclick="agregarIngredienteRecetaBase()">Añadir ingrediente</button>
+      <div id="resumenCostoRecetaBase" class="base-receta-resumen">Agrega ingredientes para calcular el costo.</div>
+      <label>Procedimiento</label><textarea id="recetaBasePreparacion" rows="4"></textarea>
+      <label>Conservación</label><textarea id="recetaBaseConservacion" rows="2" placeholder="Registrar el procedimiento y plazo definido por PressStart"></textarea>
+      <label>Notas de porcionado</label><textarea id="recetaBasePorcionado" rows="2"></textarea>
+      <label>Observaciones</label><textarea id="recetaBaseNotas" rows="2"></textarea>
+      <button type="button" id="btnGuardarRecetaBase" onclick="guardarRecetaBase()">Guardar receta base</button>
+      <button type="button" class="secundario hidden" id="btnCancelarRecetaBase" onclick="limpiarFormularioRecetaBase()">Cancelar edición</button>
+      <p id="resultadoRecetaBase" class="resultado"></p>
+    </div>
+
+    <div class="card">
+      <h3>Recetas base registradas</h3>
+      <input id="buscarRecetaBase" placeholder="Buscar receta base..." oninput="filtrarRecetasBase()">
+      <div id="listaRecetasBase">Carga las recetas base para verlas aquí.</div>
+    </div>
+
+    <div class="card">
+      <h3>Registrar planificación de producción</h3>
+      <p class="muted">Crea un borrador de lote y guarda una fotografía de los ingredientes y costos estimados. No modifica existencias todavía.</p>
+      <label>Receta base</label><select id="produccionRecetaBase" onchange="actualizarResumenProduccionBase()"><option value="">Seleccionar receta base</option></select>
+      <div class="grid">
+        <div><label>Cantidad planificada a producir</label><input id="produccionCantidadBase" type="number" min="0.0001" step="any" placeholder="Ej.: 1200" oninput="actualizarResumenProduccionBase()"></div>
+        <div><label>Fecha de vencimiento (si corresponde)</label><input id="produccionVencimientoBase" type="date"></div>
+      </div>
+      <div id="resumenProduccionBase" class="base-receta-resumen">Selecciona una receta e indica la cantidad planificada.</div>
+      <label>Observaciones del lote</label><textarea id="produccionNotasBase" rows="2"></textarea>
+      <button type="button" onclick="guardarBorradorProduccionBase()">Guardar borrador de producción</button>
+      <p id="resultadoProduccionBase" class="resultado"></p>
+    </div>
+
+    <div class="card">
+      <h3>Historial de lotes planificados</h3>
+      <button type="button" class="secundario" onclick="cargarLotesProduccionBase()">Actualizar historial</button>
+      <div id="historialProduccionBase">Sin cargar.</div>
+    </div>
+  </section>
 </section>
 
 </main>
@@ -983,7 +1051,7 @@ function nombreCategoria(categoria) {
 // ======================================
 
 function mostrarPanel(id) {
-  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
+  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-recetas-base','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
     const panel = document.getElementById(panelId);
     if (panel) panel.classList.toggle('hidden', id !== panelId);
   });
@@ -992,6 +1060,7 @@ function mostrarPanel(id) {
   if (id === 'panel-pos') cargarPOSInicial();
   if (id === 'panel-materias') cargarMaterias();
   if (id === 'panel-recetas') cargarPanelRecetas();
+  if (id === 'panel-recetas-base') cargarPanelRecetasBase();
   if (id === 'panel-compras') cargarPanelCompras();
   if (id === 'panel-inventario') cargarPanelInventario();
   if (id === 'panel-cierre-caja') { prepararInicioCierreCajaPOS(); consultarResumenCierrePOS(); cargarHistorialCierresCajaPOS(); }
@@ -3609,6 +3678,237 @@ async function imprimirPruebaArea(nombreImpresora) {
     console.error('Error de impresión:', error);
     salida.textContent = 'No se pudo imprimir en ' + nombreImpresora + ': ' + (error.message || error);
   }
+}
+
+
+// ======================================
+// ETAPA 12.2: RECETAS BASE Y BORRADORES DE PRODUCCIÓN
+// Esta etapa NO genera movimientos de inventario.
+// ======================================
+let materiasParaRecetasBase = [];
+let ingredientesBaseSeleccionados = [];
+let recetasBaseActuales = [];
+
+async function cargarPanelRecetasBase() {
+  const out = document.getElementById('resultadoRecetaBase');
+  if (out) out.textContent = '';
+  await cargarMateriasParaRecetasBase();
+  await cargarRecetasBase();
+  await cargarLotesProduccionBase();
+  if (!ingredientesBaseSeleccionados.length) agregarIngredienteRecetaBase();
+  actualizarSelectorProduccionBase();
+}
+
+async function cargarMateriasParaRecetasBase() {
+  const { data, error } = await cliente.from('inventory_items')
+    .select('id,name,area_id,item_type,base_unit,unit,cost_per_base_unit,last_unit_cost,active')
+    .eq('active', true).order('name');
+  if (error) {
+    document.getElementById('resultadoRecetaBase').textContent = 'No se pudieron cargar las materias primas: ' + error.message;
+    console.error(error);
+    return;
+  }
+  const areasComestibles = ['782d60d7-76ee-40c9-9437-4d6044d23574','58cbc363-66cd-4c24-93bf-539f07a9a279'];
+  materiasParaRecetasBase = (data || []).filter(x => areasComestibles.includes(x.area_id) && ['g','ml','un'].includes(x.base_unit || x.unit));
+  dibujarIngredientesRecetaBase();
+}
+
+function agregarIngredienteRecetaBase() {
+  ingredientesBaseSeleccionados.push({item_id:'',quantity:0});
+  dibujarIngredientesRecetaBase();
+}
+
+function quitarIngredienteRecetaBase(i) {
+  ingredientesBaseSeleccionados.splice(i,1);
+  dibujarIngredientesRecetaBase();
+  calcularCostoRecetaBase();
+}
+
+function dibujarIngredientesRecetaBase() {
+  const cont = document.getElementById('ingredientesRecetaBase');
+  if (!cont) return;
+  cont.innerHTML = ingredientesBaseSeleccionados.map((x,i) => {
+    const item = materiasParaRecetasBase.find(m => m.id === x.item_id);
+    return `<div class="base-receta-ingrediente">
+      <div class="base-nombre"><label>Materia prima</label><select onchange="cambiarIngredienteRecetaBase(${i},this.value)"><option value="">Seleccionar...</option>${materiasParaRecetasBase.map(m => `<option value="${m.id}" ${m.id===x.item_id?'selected':''}>${escapar(m.name)} · ${escapar(m.base_unit||m.unit)}</option>`).join('')}</select></div>
+      <div><label>Cantidad</label><input type="number" min="0.0001" step="any" value="${x.quantity || ''}" oninput="cambiarCantidadRecetaBase(${i},this.value)"></div>
+      <div><label>Unidad base</label><input disabled value="${escapar(item?.base_unit||item?.unit||'—')}"></div>
+      <button type="button" class="secundario" onclick="quitarIngredienteRecetaBase(${i})">Quitar</button>
+    </div>`;
+  }).join('');
+}
+
+function cambiarIngredienteRecetaBase(i,id) {
+  ingredientesBaseSeleccionados[i].item_id = id;
+  dibujarIngredientesRecetaBase();
+  calcularCostoRecetaBase();
+}
+function cambiarCantidadRecetaBase(i,v) {
+  ingredientesBaseSeleccionados[i].quantity = Number(v);
+  calcularCostoRecetaBase();
+}
+function costoRecetaBaseActual() {
+  return ingredientesBaseSeleccionados.reduce((acc,x) => {
+    const m = materiasParaRecetasBase.find(z => z.id===x.item_id);
+    return acc + (m ? (Number(m.cost_per_base_unit ?? m.last_unit_cost)||0)*(Number(x.quantity)||0) : 0);
+  },0);
+}
+function calcularCostoRecetaBase() {
+  const total = costoRecetaBaseActual();
+  const rendimiento = Number(document.getElementById('recetaBaseRendimiento')?.value)||0;
+  const unidad = document.getElementById('recetaBaseUnidad')?.value||'g';
+  const faltantes = ingredientesBaseSeleccionados.filter(x => x.item_id && !(Number(materiasParaRecetasBase.find(m=>m.id===x.item_id)?.cost_per_base_unit ?? materiasParaRecetasBase.find(m=>m.id===x.item_id)?.last_unit_cost)>0)).length;
+  document.getElementById('resumenCostoRecetaBase').innerHTML = `Costo estimado de ingredientes: <b>${formatoMoneda(total)}</b><br>Costo por ${escapar(unidad)} de rendimiento: <b>${rendimiento>0?formatoMoneda(total/rendimiento):'—'}</b>${faltantes?`<br><span class="muted">${faltantes} ingrediente(s) sin costo registrado; el costo final será incompleto.</span>`:''}`;
+}
+
+async function guardarRecetaBase() {
+  const out = document.getElementById('resultadoRecetaBase');
+  const id = document.getElementById('recetaBaseId').value;
+  const name = document.getElementById('recetaBaseNombre').value.trim();
+  const standard_yield = Number(document.getElementById('recetaBaseRendimiento').value);
+  const output_unit = document.getElementById('recetaBaseUnidad').value;
+  if (!name || !(standard_yield>0)) { out.textContent='Ingresa un nombre y un rendimiento mayor que cero.'; return; }
+  const validos = ingredientesBaseSeleccionados.filter(x=>x.item_id && Number(x.quantity)>0);
+  if (!validos.length) { out.textContent='Agrega al menos un ingrediente con cantidad válida.'; return; }
+  const agrupados = new Map();
+  for (const x of validos) agrupados.set(x.item_id,(agrupados.get(x.item_id)||0)+Number(x.quantity));
+  const items = [...agrupados.entries()].map(([inventory_item_id,quantity])=>{
+    const m=materiasParaRecetasBase.find(z=>z.id===inventory_item_id);
+    return {inventory_item_id,quantity,unit:m.base_unit||m.unit};
+  });
+  if (items.some(x=>x.unit!==output_unit && !['g','ml','un'].includes(x.unit))) { out.textContent='Hay ingredientes con unidades no compatibles.'; return; }
+  const payload = {
+    name, description:document.getElementById('recetaBaseDescripcion').value.trim()||null,
+    output_unit, standard_yield,
+    preparation:document.getElementById('recetaBasePreparacion').value.trim()||null,
+    storage_instructions:document.getElementById('recetaBaseConservacion').value.trim()||null,
+    portion_notes:document.getElementById('recetaBasePorcionado').value.trim()||null,
+    notes:document.getElementById('recetaBaseNotas').value.trim()||null,
+    active:true
+  };
+  out.textContent='Guardando receta base...';
+  let recipeId=id;
+  if (id) {
+    const {error}=await cliente.from('base_recipes').update(payload).eq('id',id);
+    if(error){out.textContent='No se pudo actualizar la receta base: '+error.message;console.error(error);return;}
+  } else {
+    const {data,error}=await cliente.from('base_recipes').insert(payload).select('id').single();
+    if(error){out.textContent='No se pudo crear la receta base: '+error.message;console.error(error);return;}
+    recipeId=data.id;
+  }
+  const {error:delError}=await cliente.from('base_recipe_items').delete().eq('base_recipe_id',recipeId);
+  if(delError){out.textContent='La receta se guardó, pero no se pudieron reemplazar sus ingredientes: '+delError.message;console.error(delError);return;}
+  const {error:insError}=await cliente.from('base_recipe_items').insert(items.map(x=>({...x,base_recipe_id:recipeId})));
+  if(insError){out.textContent='La receta se guardó, pero falló el guardado de ingredientes: '+insError.message;console.error(insError);return;}
+  out.textContent='Receta base guardada correctamente.';
+  limpiarFormularioRecetaBase();
+  await cargarRecetasBase();
+}
+
+function limpiarFormularioRecetaBase() {
+  ['recetaBaseId','recetaBaseNombre','recetaBaseDescripcion','recetaBasePreparacion','recetaBaseConservacion','recetaBasePorcionado','recetaBaseNotas'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('recetaBaseRendimiento').value='1000';
+  document.getElementById('recetaBaseUnidad').value='g';
+  ingredientesBaseSeleccionados=[];
+  agregarIngredienteRecetaBase();
+  document.getElementById('tituloRecetaBase').textContent='Nueva receta base';
+  document.getElementById('btnGuardarRecetaBase').textContent='Guardar receta base';
+  document.getElementById('btnCancelarRecetaBase').classList.add('hidden');
+  calcularCostoRecetaBase();
+}
+
+async function cargarRecetasBase() {
+  const cont=document.getElementById('listaRecetasBase');
+  cont.textContent='Cargando recetas base...';
+  const {data,error}=await cliente.from('base_recipes').select('*').order('name');
+  if(error){cont.textContent='No se pudieron cargar las recetas base: '+error.message;console.error(error);return;}
+  recetasBaseActuales=data||[];
+  filtrarRecetasBase();
+  actualizarSelectorProduccionBase();
+}
+function filtrarRecetasBase() {
+  const q=(document.getElementById('buscarRecetaBase')?.value||'').toLowerCase();
+  const arr=recetasBaseActuales.filter(r=>(r.name||'').toLowerCase().includes(q));
+  document.getElementById('listaRecetasBase').innerHTML=arr.length?arr.map(r=>`<div class="base-receta-card"><h4>${escapar(r.name)}</h4><p>${escapar(r.description||'Sin descripción')}</p><p class="muted">Rendimiento estándar: ${Number(r.standard_yield).toLocaleString('es-CL')} ${escapar(r.output_unit)} · ${r.active?'Activa':'Inactiva'}</p><button type="button" onclick="editarRecetaBase('${r.id}')">Editar</button><button type="button" class="secundario" onclick="cambiarEstadoRecetaBase('${r.id}',${!r.active})">${r.active?'Desactivar':'Activar'}</button></div>`).join(''):'<p>No hay recetas base registradas.</p>';
+}
+async function editarRecetaBase(id) {
+  const out=document.getElementById('resultadoRecetaBase');out.textContent='Cargando receta base...';
+  const {data:r,error}=await cliente.from('base_recipes').select('*').eq('id',id).single();
+  if(error||!r){out.textContent='No se pudo abrir la receta base: '+(error?.message||'No encontrada');return;}
+  const {data:rows,error:ie}=await cliente.from('base_recipe_items').select('inventory_item_id,quantity,unit').eq('base_recipe_id',id);
+  if(ie){out.textContent='No se pudieron cargar los ingredientes: '+ie.message;return;}
+  document.getElementById('recetaBaseId').value=r.id;
+  document.getElementById('recetaBaseNombre').value=r.name||'';
+  document.getElementById('recetaBaseDescripcion').value=r.description||'';
+  document.getElementById('recetaBaseRendimiento').value=r.standard_yield;
+  document.getElementById('recetaBaseUnidad').value=r.output_unit;
+  document.getElementById('recetaBasePreparacion').value=r.preparation||'';
+  document.getElementById('recetaBaseConservacion').value=r.storage_instructions||'';
+  document.getElementById('recetaBasePorcionado').value=r.portion_notes||'';
+  document.getElementById('recetaBaseNotas').value=r.notes||'';
+  ingredientesBaseSeleccionados=(rows||[]).map(x=>({item_id:x.inventory_item_id,quantity:Number(x.quantity)}));
+  if(!ingredientesBaseSeleccionados.length) ingredientesBaseSeleccionados=[{item_id:'',quantity:0}];
+  dibujarIngredientesRecetaBase();
+  document.getElementById('tituloRecetaBase').textContent='Editar receta base';
+  document.getElementById('btnGuardarRecetaBase').textContent='Guardar cambios';
+  document.getElementById('btnCancelarRecetaBase').classList.remove('hidden');
+  calcularCostoRecetaBase();
+  document.getElementById('panel-recetas-base').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function cambiarEstadoRecetaBase(id,active) {
+  const r=recetasBaseActuales.find(x=>x.id===id);if(!r)return;
+  if(!confirm(`¿Confirmas ${active?'activar':'desactivar'} la receta base "${r.name}"?`))return;
+  const {error}=await cliente.from('base_recipes').update({active}).eq('id',id);
+  if(error){alert('No se pudo cambiar el estado: '+error.message);return;}
+  await cargarRecetasBase();
+}
+function actualizarSelectorProduccionBase() {
+  const sel=document.getElementById('produccionRecetaBase');if(!sel)return;
+  const actual=sel.value;
+  sel.innerHTML='<option value="">Seleccionar receta base</option>'+recetasBaseActuales.filter(r=>r.active).map(r=>`<option value="${r.id}">${escapar(r.name)} · ${Number(r.standard_yield).toLocaleString('es-CL')} ${escapar(r.output_unit)}</option>`).join('');
+  if(recetasBaseActuales.some(r=>r.id===actual&&r.active))sel.value=actual;
+  actualizarResumenProduccionBase();
+}
+function actualizarResumenProduccionBase() {
+  const id=document.getElementById('produccionRecetaBase').value;
+  const qty=Number(document.getElementById('produccionCantidadBase').value);
+  const r=recetasBaseActuales.find(x=>x.id===id);
+  const out=document.getElementById('resumenProduccionBase');
+  if(!r||!(qty>0)){out.textContent='Selecciona una receta e indica la cantidad planificada.';return;}
+  out.innerHTML=`Se planifica producir <b>${qty.toLocaleString('es-CL')} ${escapar(r.output_unit)}</b> de <b>${escapar(r.name)}</b>. La formulación se escalará proporcionalmente desde el rendimiento estándar de ${Number(r.standard_yield).toLocaleString('es-CL')} ${escapar(r.output_unit)}. El lote quedará como borrador y no moverá stock.`;
+}
+async function guardarBorradorProduccionBase() {
+  const out=document.getElementById('resultadoProduccionBase');
+  const recipeId=document.getElementById('produccionRecetaBase').value;
+  const planned=Number(document.getElementById('produccionCantidadBase').value);
+  const recipe=recetasBaseActuales.find(r=>r.id===recipeId);
+  if(!recipe||!(planned>0)){out.textContent='Selecciona una receta base e ingresa una cantidad planificada válida.';return;}
+  const {data:rows,error:ie}=await cliente.from('base_recipe_items').select('inventory_item_id,quantity,unit').eq('base_recipe_id',recipeId);
+  if(ie){out.textContent='No se pudieron consultar los ingredientes: '+ie.message;return;}
+  if(!rows?.length){out.textContent='La receta base no tiene ingredientes.';return;}
+  const factor=planned/Number(recipe.standard_yield);
+  const batchCode='RB-'+new Date().toISOString().replace(/[-:TZ.]/g,'').slice(0,14);
+  const totalCost=rows.reduce((sum,x)=>{const m=materiasParaRecetasBase.find(z=>z.id===x.inventory_item_id);return sum+(Number(m?.cost_per_base_unit??m?.last_unit_cost)||0)*Number(x.quantity)*factor;},0);
+  const payload={base_recipe_id:recipeId,batch_code:batchCode,expiration_date:document.getElementById('produccionVencimientoBase').value||null,planned_quantity:planned,output_unit:recipe.output_unit,status:'draft',total_cost:totalCost,unit_cost:totalCost/planned,notes:document.getElementById('produccionNotasBase').value.trim()||null};
+  out.textContent='Guardando borrador...';
+  const {data:batch,error}=await cliente.from('base_production_batches').insert(payload).select('id').single();
+  if(error){out.textContent='No se pudo guardar el borrador: '+error.message;console.error(error);return;}
+  const snapshot=rows.map(x=>{const m=materiasParaRecetasBase.find(z=>z.id===x.inventory_item_id);const quantity=Number(x.quantity)*factor;const unitCost=Number(m?.cost_per_base_unit??m?.last_unit_cost)||0;return{batch_id:batch.id,inventory_item_id:x.inventory_item_id,ingredient_name:m?.name||'Ingrediente',quantity,unit:x.unit,unit_cost:unitCost,line_cost:quantity*unitCost};});
+  const {error:se}=await cliente.from('base_production_batch_items').insert(snapshot);
+  if(se){await cliente.from('base_production_batches').delete().eq('id',batch.id);out.textContent='No se pudieron guardar los ingredientes del lote: '+se.message;console.error(se);return;}
+  out.textContent='Borrador guardado: '+batchCode+'. No se modificó el inventario.';
+  document.getElementById('produccionCantidadBase').value='';
+  document.getElementById('produccionVencimientoBase').value='';
+  document.getElementById('produccionNotasBase').value='';
+  actualizarResumenProduccionBase();
+  await cargarLotesProduccionBase();
+}
+async function cargarLotesProduccionBase() {
+  const cont=document.getElementById('historialProduccionBase');if(!cont)return;
+  cont.textContent='Cargando lotes...';
+  const {data,error}=await cliente.from('base_production_batches').select('id,batch_code,produced_at,expiration_date,planned_quantity,actual_quantity,output_unit,status,total_cost,unit_cost,base_recipe_id,base_recipes(name)').order('produced_at',{ascending:false}).limit(50);
+  if(error){cont.textContent='No se pudo cargar el historial: '+error.message;console.error(error);return;}
+  cont.innerHTML=data?.length?data.map(b=>`<div class="base-lote-card"><strong>${escapar(b.batch_code)}</strong> · ${escapar(b.base_recipes?.name||'Receta base')}<p class="muted">Planificado: ${Number(b.planned_quantity).toLocaleString('es-CL')} ${escapar(b.output_unit)} · Costo estimado: ${formatoMoneda(b.total_cost)} · Estado: ${escapar(b.status)}</p><p class="muted">Elaboración: ${new Date(b.produced_at).toLocaleString('es-CL')}${b.expiration_date?' · Vencimiento: '+escapar(b.expiration_date):''}</p></div>`).join(''):'<p>No hay lotes planificados.</p>';
 }
 
 // ======================================
