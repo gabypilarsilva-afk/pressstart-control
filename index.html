@@ -355,6 +355,15 @@ h2 { margin-top: 28px; }
 .base-lote-acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-top:12px}.base-lote-acciones label{font-size:13px}.base-lote-acciones input{margin-bottom:6px}.base-lote-estado{font-weight:700;color:#001166}
 @media(max-width:650px){.base-receta-ingrediente{grid-template-columns:1fr 1fr}.base-receta-ingrediente .base-nombre{grid-column:1/-1}}
 
+
+.personalizacion-pos{margin-top:10px;border:1px solid #d8dbea;border-radius:10px;padding:8px;background:#fafaff}
+.personalizacion-pos details{border-bottom:1px solid #e4e6ef;padding:7px 2px}
+.personalizacion-pos details:last-child{border-bottom:0}
+.personalizacion-pos summary{font-weight:700;cursor:pointer;padding:5px 0}
+.opcion-personalizacion{display:flex;gap:8px;align-items:flex-start;padding:6px 2px;font-size:13px}
+.opcion-personalizacion input{width:auto;margin-top:2px}
+.etiqueta-personalizacion{display:block;font-size:12px;color:#4d5577;margin:5px 0}
+.estado-personalizacion{font-size:12px;color:#4d5577;margin-top:5px}
 </style>
 </head>
 
@@ -1241,7 +1250,11 @@ async function seleccionarMesaPOS(nombre) {
   await actualizarResumenCuentaPOS();
   await cargarHistorialPedidosCuentaPOS();
   renderizarCarritoPOS();
-  cargarCatalogoPOS();
+  await cargarCatalogoPOS();
+  requestAnimationFrame(() => {
+    const zona = document.getElementById('zonaCatalogoPOS');
+    if (zona) zona.scrollIntoView({behavior:'smooth', block:'start'});
+  });
 }
 
 function volverMesasPOS() {
@@ -1321,10 +1334,11 @@ function agregarProductoPOS(id) {
   carritoPOS.push({
     unit_id: nuevoIdUnidadPOS(), recipe_id:id, name:receta.name,
     unit_price:Number(receta.sale_price)||0,
-    prep_area:receta.prep_area || 'cocina', quantity:1, notes:'',
+    prep_area:receta.prep_area || 'cocina', category:receta.category, quantity:1, notes:'',
     removals:[], replacements:[], extras:[]
   });
   renderizarCarritoPOS();
+  cargarPersonalizacionUnidadPOS(carritoPOS[carritoPOS.length-1].unit_id);
 }
 
 function cambiarCantidadPOS(unitId, cambio) {
@@ -1339,6 +1353,95 @@ function actualizarNotaLineaPOS(unitId, valor) {
   if (linea) linea.notes = valor;
 }
 
+async function cargarPersonalizacionUnidadPOS(unitId) {
+  const unidad = carritoPOS.find(x => x.unit_id === unitId);
+  if (!unidad || unidad.personalizacionCargada || unidad.cargandoPersonalizacion) return;
+  unidad.cargandoPersonalizacion = true;
+  renderizarCarritoPOS();
+  try {
+    const {data: ingredientes, error: ei} = await cliente.from('recipe_items')
+      .select('id,item_id,quantity,unit,inventory_items(name)')
+      .eq('recipe_id', unidad.recipe_id);
+    if (ei) throw ei;
+    const ids = (ingredientes || []).map(x => x.id);
+    let reglas = [];
+    if (ids.length) {
+      const {data, error} = await cliente.from('recipe_item_customization_rules')
+        .select('id,recipe_item_id,allow_remove,allow_replace,active')
+        .in('recipe_item_id', ids).eq('active', true);
+      if (error) throw error;
+      reglas = data || [];
+    }
+    let reemplazos = [];
+    if (reglas.length) {
+      const {data, error} = await cliente.from('recipe_item_replacement_options')
+        .select('id,rule_id,replacement_inventory_item_id,replacement_quantity,replacement_unit,active,inventory_items(name)')
+        .in('rule_id', reglas.map(x => x.id)).eq('active', true);
+      if (error) throw error;
+      reemplazos = data || [];
+    }
+    const {data: asignaciones, error: ea} = await cliente.from('pos_extra_assignments')
+      .select('extra_id,target_type,target_category,recipe_id')
+      .eq('active', true);
+    if (ea) throw ea;
+    const extrasIds = (asignaciones || []).filter(a =>
+      (a.target_type === 'product' && a.recipe_id === unidad.recipe_id) ||
+      (a.target_type === 'category' && a.target_category === unidad.category)
+    ).map(a => a.extra_id);
+    let extras = [];
+    if (extrasIds.length) {
+      const {data, error} = await cliente.from('pos_extras')
+        .select('id,name,inventory_item_id,quantity,unit,extra_price,active')
+        .in('id', [...new Set(extrasIds)]).eq('active', true).order('name');
+      if (error) throw error;
+      extras = data || [];
+    }
+    unidad.ingredientes = (ingredientes || []).map(i => {
+      const regla = reglas.find(r => r.recipe_item_id === i.id);
+      return {...i, regla, reemplazos: reemplazos.filter(r => r.rule_id === regla?.id)};
+    });
+    unidad.catalogoExtras = extras;
+    unidad.personalizacionCargada = true;
+  } catch (e) {
+    unidad.errorPersonalizacion = e.message || String(e);
+  } finally {
+    unidad.cargandoPersonalizacion = false;
+    renderizarCarritoPOS();
+  }
+}
+
+function actualizarPersonalizacionUnidadPOS(unitId, tipo, valor, checked) {
+  const u = carritoPOS.find(x => x.unit_id === unitId);
+  if (!u) return;
+  if (tipo === 'remove') {
+    u.removals = checked ? [...new Set([...u.removals, valor])] : u.removals.filter(x => x !== valor);
+  } else if (tipo === 'extra') {
+    u.extras = checked ? [...new Set([...u.extras, valor])] : u.extras.filter(x => x !== valor);
+  } else if (tipo === 'replace') {
+    const [recipeItemId, optionId] = valor.split('|');
+    u.replacements = u.replacements.filter(x => x.recipe_item_id !== recipeItemId);
+    if (optionId) u.replacements.push({recipe_item_id:recipeItemId, option_id:optionId});
+  }
+  renderizarCarritoPOS();
+}
+
+function htmlPersonalizacionUnidadPOS(x) {
+  if (x.cargandoPersonalizacion) return '<p class="estado-personalizacion">Cargando opciones…</p>';
+  if (x.errorPersonalizacion) return `<p class="estado-personalizacion">No se pudieron cargar las opciones: ${escapar(x.errorPersonalizacion)}</p>`;
+  if (!x.personalizacionCargada) return `<button type="button" class="secundario" onclick="cargarPersonalizacionUnidadPOS('${x.unit_id}')">Personalizar esta unidad</button>`;
+  const removibles = (x.ingredientes||[]).filter(i => i.regla?.allow_remove);
+  const reemplazables = (x.ingredientes||[]).filter(i => i.regla?.allow_replace && i.reemplazos?.length);
+  const extras = x.catalogoExtras || [];
+  const htmlQuitar = removibles.length ? removibles.map(i => `<label class="opcion-personalizacion"><input type="checkbox" ${x.removals.includes(i.id)?'checked':''} onchange="actualizarPersonalizacionUnidadPOS('${x.unit_id}','remove','${i.id}',this.checked)"><span>Sin ${escapar(i.inventory_items?.name||'ingrediente')}</span></label>`).join('') : '<small>No hay ingredientes configurados para quitar.</small>';
+  const htmlReemplazar = reemplazables.length ? reemplazables.map(i => {
+    const actual = x.replacements.find(r => r.recipe_item_id===i.id)?.option_id || '';
+    return `<label class="etiqueta-personalizacion">${escapar(i.inventory_items?.name||'Ingrediente')}</label><select onchange="actualizarPersonalizacionUnidadPOS('${x.unit_id}','replace','${i.id}|'+this.value,true)"><option value="">Sin reemplazo</option>${i.reemplazos.map(o=>`<option value="${o.id}" ${actual===o.id?'selected':''}>${escapar(o.inventory_items?.name||'Alternativa')} (${o.replacement_quantity} ${escapar(o.replacement_unit)})</option>`).join('')}</select>`;
+  }).join('') : '<small>No hay reemplazos configurados.</small>';
+  const htmlExtras = extras.length ? extras.map(e=>`<label class="opcion-personalizacion"><input type="checkbox" ${x.extras.includes(e.id)?'checked':''} onchange="actualizarPersonalizacionUnidadPOS('${x.unit_id}','extra','${e.id}',this.checked)"><span>${escapar(e.name)} <strong>+ ${formatoMoneda(e.extra_price)}</strong></span></label>`).join('') : '<small>No hay extras asignados a este producto.</small>';
+  const totalExtras = extras.filter(e=>x.extras.includes(e.id)).reduce((s,e)=>s+Number(e.extra_price||0),0);
+  return `<div class="personalizacion-pos"><details><summary>Quitar ingredientes (${x.removals.length})</summary>${htmlQuitar}</details><details><summary>Reemplazar ingredientes (${x.replacements.length})</summary>${htmlReemplazar}</details><details><summary>Extras (${x.extras.length})</summary>${htmlExtras}</details><p class="estado-personalizacion">Adicionales de esta unidad: ${formatoMoneda(totalExtras)}</p></div>`;
+}
+
 function renderizarCarritoPOS() {
   const cont = document.getElementById('carritoPOS');
   const totalEl = document.getElementById('totalPedidoPOS');
@@ -1349,91 +1452,15 @@ function renderizarCarritoPOS() {
     cont.innerHTML = '<p class="muted">Aún no agregas productos.</p>';
     if (subtitulo) subtitulo.textContent = 'Cada unidad se agrega por separado para permitir personalizaciones individuales.';
   } else {
-    const unidades = carritoPOS.length;
-    if (subtitulo) subtitulo.textContent = unidades + (unidades === 1 ? ' producto seleccionado' : ' productos seleccionados');
-    cont.innerHTML = carritoPOS.map((x,i) => `
-      <div class="linea-carrito" data-unit-id="${x.unit_id}">
-        <div><strong>${escapar(x.name)} <span class="muted">· Unidad ${i+1}</span></strong><br><small>${formatoMoneda(x.unit_price)} · Total unidad: ${formatoMoneda(x.unit_price)}</small>
-        <textarea placeholder="Indicaciones para esta unidad (opcional)" onchange="actualizarNotaLineaPOS('${x.unit_id}', this.value)">${escapar(x.notes)}</textarea></div>
-        <div class="controles-cantidad pos-cantidad"><button type="button" class="secundario" aria-label="Quitar unidad" onclick="cambiarCantidadPOS('${x.unit_id}',-1)">Quitar</button></div>
-      </div>`).join('');
+    if (subtitulo) subtitulo.textContent = carritoPOS.length + (carritoPOS.length === 1 ? ' producto seleccionado' : ' productos seleccionados');
+    cont.innerHTML = carritoPOS.map((x,i) => {
+      const extras = (x.catalogoExtras||[]).filter(e=>(x.extras||[]).includes(e.id)).reduce((s,e)=>s+Number(e.extra_price||0),0);
+      return `<div class="linea-carrito" data-unit-id="${x.unit_id}"><div><strong>${escapar(x.name)} <span class="muted">· Unidad ${i+1}</span></strong><br><small>${formatoMoneda(x.unit_price+extras)} · Total unidad</small><textarea placeholder="Indicaciones para esta unidad (opcional)" onchange="actualizarNotaLineaPOS('${x.unit_id}', this.value)">${escapar(x.notes)}</textarea>${htmlPersonalizacionUnidadPOS(x)}</div><div class="controles-cantidad pos-cantidad"><button type="button" class="secundario" aria-label="Quitar unidad" onclick="cambiarCantidadPOS('${x.unit_id}',-1)">Quitar</button></div></div>`;
+    }).join('');
   }
-  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price, 0);
-  totalEl.textContent = 'Total: ' + formatoMoneda(total);
-  boton.disabled = !carritoPOS.length || !mesaSeleccionadaPOS;
-}
-
-function textoComandaPOS(valor) {
-  return String(valor ?? '')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7E]/g, '')
-    .replace(/\s+/g, ' ').trim();
-}
-
-function construirComandaPOS(pedidoId, mesa, area, productos, observacionGeneral) {
-  const ahora = new Date().toLocaleString('es-CL');
-  const ancho = 32;
-  const separador = '-'.repeat(ancho);
-  const lineas = [
-    '\x1B@',
-    '\x1Ba\x01',
-    'PRESSSTART\n',
-    'COMANDA ' + area.toUpperCase() + '\n',
-    '\x1Ba\x00',
-    separador + '\n',
-    'Pedido: ' + pedidoId + '\n',
-    'Mesa: ' + textoComandaPOS(mesa) + '\n',
-    'Fecha: ' + ahora + '\n',
-    separador + '\n'
-  ];
-  productos.forEach(p => {
-    lineas.push(textoComandaPOS((p.quantity || 1) + ' x ' + p.name) + '\n');
-    if (p.notes) lineas.push('  Indicacion: ' + textoComandaPOS(p.notes) + '\n');
-    lineas.push('\n');
-  });
-  if (observacionGeneral) {
-    lineas.push(separador + '\n');
-    lineas.push('OBSERVACIONES:\n' + textoComandaPOS(observacionGeneral) + '\n');
-  }
-  lineas.push(separador + '\n', '\n', '\x1B\x64\x06', '\x1D\x56\x00');
-  return lineas.join('');
-}
-
-async function imprimirComandaPOS(nombreImpresora, pedidoId, mesa, area, productos, observacionGeneral) {
-  if (!window.qz) throw new Error('QZ Tray no está disponible en esta página.');
-  if (!qz.websocket.isActive()) {
-    const conectado = await conectarQZ();
-    if (!conectado || !qz.websocket.isActive()) throw new Error('No se pudo conectar con QZ Tray.');
-  }
-  const impresora = await qz.printers.find(nombreImpresora);
-  if (!impresora) throw new Error('No se encontró la impresora ' + nombreImpresora + '.');
-  const config = qz.configs.create(impresora, { encoding: 'CP850', copies: 1 });
-  const datos = construirComandaPOS(pedidoId, mesa, area, productos, observacionGeneral);
-  await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'plain', data: datos }]);
-}
-
-async function reimprimirUltimaComandaPOS(area) {
-  if (!ultimoPedidoParaReimpresionPOS) return;
-  const nombreImpresora = area === 'barra' ? 'BARRA' : 'COCINA';
-  const productos = ultimoPedidoParaReimpresionPOS.productos.filter(p =>
-    (p.prep_area || 'cocina') === area
-  );
-  if (!productos.length) return;
-  const salida = document.getElementById('mensajePedidoPOS');
-  salida.textContent = 'Reintentando impresión en ' + nombreImpresora + '...';
-  try {
-    await imprimirComandaPOS(
-      nombreImpresora,
-      ultimoPedidoParaReimpresionPOS.id,
-      ultimoPedidoParaReimpresionPOS.mesa,
-      area,
-      productos,
-      ultimoPedidoParaReimpresionPOS.observacion
-    );
-    salida.textContent = 'Comanda del pedido ' + ultimoPedidoParaReimpresionPOS.id + ' reenviada a ' + nombreImpresora + '. El pedido no se volvió a registrar.';
-  } catch (error) {
-    salida.textContent = 'No se pudo reimprimir en ' + nombreImpresora + ': ' + (error.message || error);
-  }
+  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price + (x.catalogoExtras||[]).filter(e=>(x.extras||[]).includes(e.id)).reduce((s,e)=>s+Number(e.extra_price||0),0), 0);
+  totalEl.textContent = formatoMoneda(total);
+  boton.disabled = !carritoPOS.length;
 }
 
 async function imprimirComandasPedidoPOS(pedidoId, mesa, productos, observacionGeneral) {
@@ -1462,6 +1489,10 @@ async function enviarPedidoPOS() {
     return;
   }
   const boton = document.getElementById('btnEnviarPedido');
+  if (carritoPOS.some(x => !x.personalizacionCargada || x.cargandoPersonalizacion)) {
+    salida.textContent = 'Espera a que se carguen las opciones de personalización de cada producto.';
+    return;
+  }
   boton.disabled = true;
   salida.textContent = 'Registrando pedido en Supabase...';
 
@@ -1478,7 +1509,7 @@ async function enviarPedidoPOS() {
   }));
   const observacionGeneral = document.getElementById('observacionPedidoPOS').value.trim();
   const mesaNombre = mesaSeleccionadaPOS.nombre;
-  const total = productosPedido.reduce((sum,x) => sum + x.unit_price, 0);
+  const total = productosPedido.reduce((sum,x) => sum + x.unit_price + (x.extras||[]).reduce((s,id)=>s+Number((carritoPOS.find(u=>u.unit_id===x.unit_id)?.catalogoExtras||[]).find(e=>e.id===id)?.extra_price||0),0), 0);
   const payload = {
     table_name: mesaNombre,
     account_id: mesaSeleccionadaPOS.account_id,
@@ -1489,24 +1520,59 @@ async function enviarPedidoPOS() {
     notes: observacionGeneral || null
   };
 
+  let pedidoIdCreado = null;
   try {
     const { data: pedido, error: errorPedido } = await cliente
       .from('pos_orders').insert(payload).select('id').single();
     if (errorPedido) throw errorPedido;
+    pedidoIdCreado = pedido.id;
 
-    const lineas = productosPedido.map(x => ({
-      order_id: pedido.id,
-      recipe_id: x.recipe_id,
-      product_name: x.name,
-      quantity: x.quantity,
-      unit_price: x.unit_price,
-      line_total: x.unit_price,
-      notes: x.notes || null
-    }));
-    const { error: errorLineas } = await cliente.from('pos_order_items').insert(lineas);
-    if (errorLineas) {
-      await cliente.from('pos_orders').delete().eq('id', pedido.id);
-      throw errorLineas;
+    for (const x of productosPedido) {
+      const unidad = carritoPOS.find(u => u.unit_id === x.unit_id);
+      const extrasSeleccionados = (unidad?.catalogoExtras || []).filter(e => (x.extras||[]).includes(e.id));
+      const extraTotal = extrasSeleccionados.reduce((s,e)=>s+Number(e.extra_price||0),0);
+      const {data: itemGuardado, error: errorLinea} = await cliente.from('pos_order_items').insert({
+        order_id: pedido.id, recipe_id:x.recipe_id, product_name:x.name,
+        quantity:1, unit_price:x.unit_price+extraTotal, line_total:x.unit_price+extraTotal,
+        notes:x.notes||null
+      }).select('id').single();
+      if (errorLinea) throw errorLinea;
+      const {data: componente, error: errorComponente} = await cliente.from('pos_order_item_components').insert({
+        order_item_id:itemGuardado.id, recipe_id:x.recipe_id, component_name:x.name, quantity:1, notes:x.notes||null
+      }).select('id').single();
+      if (errorComponente) throw errorComponente;
+      for (const ingredientId of (x.removals||[])) {
+        const ing = (unidad?.ingredientes||[]).find(i=>i.id===ingredientId);
+        if (!ing) continue;
+        const {error} = await cliente.from('pos_order_item_modifications').insert({
+          component_id:componente.id, modification_type:'remove', recipe_item_id:ing.id,
+          inventory_item_id:ing.item_id, ingredient_name:ing.inventory_items?.name||'Ingrediente',
+          quantity:ing.quantity, unit:ing.unit, extra_unit_price:0, line_extra_price:0
+        });
+        if (error) throw error;
+      }
+      for (const seleccion of (x.replacements||[])) {
+        const ing = (unidad?.ingredientes||[]).find(i=>i.id===seleccion.recipe_item_id);
+        const opt = ing?.reemplazos?.find(o=>o.id===seleccion.option_id);
+        if (!ing || !opt) continue;
+        const {error} = await cliente.from('pos_order_item_replacements').insert({
+          component_id:componente.id, recipe_item_id:ing.id,
+          original_inventory_item_id:ing.item_id, replacement_inventory_item_id:opt.replacement_inventory_item_id,
+          original_ingredient_name:ing.inventory_items?.name||'Ingrediente',
+          replacement_ingredient_name:opt.inventory_items?.name||'Reemplazo',
+          original_quantity:ing.quantity, original_unit:ing.unit,
+          replacement_quantity:opt.replacement_quantity, replacement_unit:opt.replacement_unit, extra_price:0
+        });
+        if (error) throw error;
+      }
+      for (const extra of extrasSeleccionados) {
+        const {error} = await cliente.from('pos_order_item_extras').insert({
+          component_id:componente.id, extra_id:extra.id, inventory_item_id:extra.inventory_item_id,
+          extra_name:extra.name, quantity:extra.quantity, unit:extra.unit,
+          extra_unit_price:extra.extra_price, line_extra_price:extra.extra_price
+        });
+        if (error) throw error;
+      }
     }
 
     // El pedido ya quedó guardado. Desde aquí, cualquier fallo es solo de impresión:
@@ -1540,6 +1606,10 @@ async function enviarPedidoPOS() {
         '. No vuelvas a enviar el pedido. Puedes reintentar solo la impresión.<br>' + botonesReintento;
     }
   } catch (error) {
+    if (pedidoIdCreado) {
+      const {error: errorLimpieza} = await cliente.from('pos_orders').delete().eq('id', pedidoIdCreado);
+      if (errorLimpieza) console.error('No se pudo revertir el pedido incompleto:', errorLimpieza);
+    }
     console.error('Error al enviar pedido:', error);
     salida.textContent = 'No se pudo completar el registro del pedido: ' + (error.message || error) + '. Verifica antes de volver a intentarlo.';
     boton.disabled = false;
