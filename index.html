@@ -352,6 +352,7 @@ h2 { margin-top: 28px; }
 .base-receta-card{background:#fff;border:1px solid #d9dce8;border-radius:12px;padding:14px;margin:10px 0}
 .base-receta-card h4{margin:0 0 8px}
 .base-lote-card{background:#fff;border:1px solid #d9dce8;border-radius:10px;padding:12px;margin:8px 0}
+.base-lote-acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-top:12px}.base-lote-acciones label{font-size:13px}.base-lote-acciones input{margin-bottom:6px}.base-lote-estado{font-weight:700;color:#001166}
 @media(max-width:650px){.base-receta-ingrediente{grid-template-columns:1fr 1fr}.base-receta-ingrediente .base-nombre{grid-column:1/-1}}
 
 </style>
@@ -942,7 +943,7 @@ h2 { margin-top: 28px; }
   <!-- ETAPA 12.2: RECETAS BASE Y PRODUCCIÓN POR LOTES -->
   <section id="panel-recetas-base" class="hidden">
     <h2>Recetas base y producción</h2>
-    <p class="muted">Registra formulaciones reutilizables como salsas, cebolla caramelizada y mezcla de hamburguesas. La producción se guarda inicialmente como borrador: esta etapa no descuenta materias primas ni ingresa producto terminado al stock.</p>
+    <p class="muted">Registra formulaciones reutilizables y planifica lotes. Al finalizar un lote se descuentan los ingredientes, priorizando los lotes con vencimiento más próximo (FEFO), y se ingresa el producto elaborado al artículo de salida asociado.</p>
 
     <div class="card">
       <h3 id="tituloRecetaBase">Nueva receta base</h3>
@@ -955,6 +956,9 @@ h2 { margin-top: 28px; }
         <div><label>Rendimiento estándar</label><input id="recetaBaseRendimiento" type="number" min="0.0001" step="any" value="1000" oninput="calcularCostoRecetaBase()"></div>
         <div><label>Unidad de rendimiento</label><select id="recetaBaseUnidad" onchange="calcularCostoRecetaBase()"><option value="g">Gramos (g)</option><option value="ml">Mililitros (ml)</option><option value="un">Unidades (un)</option></select></div>
       </div>
+      <label>Producto elaborado que recibirá el stock (Cocina)</label>
+      <select id="recetaBaseProductoSalida"><option value="">Seleccionar producto de salida</option></select>
+      <p class="muted">Selecciona un artículo existente de Cocina. Cada lote terminado ingresará a ese mismo artículo, con su propio código de lote y vencimiento.</p>
       <h3>Ingredientes de la formulación</h3>
       <p class="muted">Se muestran materias primas de Cocina y Bebestibles. La cantidad debe expresarse en la unidad base del artículo: gramos, mililitros o unidades.</p>
       <div id="ingredientesRecetaBase"></div>
@@ -977,7 +981,7 @@ h2 { margin-top: 28px; }
 
     <div class="card">
       <h3>Registrar planificación de producción</h3>
-      <p class="muted">Crea un borrador de lote y guarda una fotografía de los ingredientes y costos estimados. No modifica existencias todavía.</p>
+      <p class="muted">Crea un borrador con una fotografía de ingredientes y costos. El inventario solo cambia cuando se finaliza el lote.</p>
       <label>Receta base</label><select id="produccionRecetaBase" onchange="actualizarResumenProduccionBase()"><option value="">Seleccionar receta base</option></select>
       <div class="grid">
         <div><label>Cantidad planificada a producir</label><input id="produccionCantidadBase" type="number" min="0.0001" step="any" placeholder="Ej.: 1200" oninput="actualizarResumenProduccionBase()"></div>
@@ -3710,6 +3714,13 @@ async function cargarMateriasParaRecetasBase() {
   }
   const areasComestibles = ['782d60d7-76ee-40c9-9437-4d6044d23574','58cbc363-66cd-4c24-93bf-539f07a9a279'];
   materiasParaRecetasBase = (data || []).filter(x => areasComestibles.includes(x.area_id) && ['g','ml','un'].includes(x.base_unit || x.unit));
+  const selSalida = document.getElementById('recetaBaseProductoSalida');
+  if (selSalida) {
+    const actual = selSalida.value;
+    const productosCocina = materiasParaRecetasBase.filter(x => x.area_id === '782d60d7-76ee-40c9-9437-4d6044d23574' && x.item_type === 'raw_material');
+    selSalida.innerHTML = '<option value="">Seleccionar producto de salida</option>' + productosCocina.map(x => `<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit||x.unit)}</option>`).join('');
+    if (productosCocina.some(x => x.id === actual)) selSalida.value = actual;
+  }
   dibujarIngredientesRecetaBase();
 }
 
@@ -3767,7 +3778,11 @@ async function guardarRecetaBase() {
   const name = document.getElementById('recetaBaseNombre').value.trim();
   const standard_yield = Number(document.getElementById('recetaBaseRendimiento').value);
   const output_unit = document.getElementById('recetaBaseUnidad').value;
+  const output_inventory_item_id = document.getElementById('recetaBaseProductoSalida').value;
   if (!name || !(standard_yield>0)) { out.textContent='Ingresa un nombre y un rendimiento mayor que cero.'; return; }
+  if (!output_inventory_item_id) { out.textContent='Selecciona el producto de Cocina que recibirá la producción.'; return; }
+  const salida = materiasParaRecetasBase.find(x => x.id === output_inventory_item_id);
+  if (!salida || (salida.base_unit || salida.unit) !== output_unit) { out.textContent='La unidad del producto de salida debe coincidir con la unidad de rendimiento de la receta.'; return; }
   const validos = ingredientesBaseSeleccionados.filter(x=>x.item_id && Number(x.quantity)>0);
   if (!validos.length) { out.textContent='Agrega al menos un ingrediente con cantidad válida.'; return; }
   const agrupados = new Map();
@@ -3779,7 +3794,7 @@ async function guardarRecetaBase() {
   if (items.some(x=>x.unit!==output_unit && !['g','ml','un'].includes(x.unit))) { out.textContent='Hay ingredientes con unidades no compatibles.'; return; }
   const payload = {
     name, description:document.getElementById('recetaBaseDescripcion').value.trim()||null,
-    output_unit, standard_yield,
+    output_unit, standard_yield, output_inventory_item_id,
     preparation:document.getElementById('recetaBasePreparacion').value.trim()||null,
     storage_instructions:document.getElementById('recetaBaseConservacion').value.trim()||null,
     portion_notes:document.getElementById('recetaBasePorcionado').value.trim()||null,
@@ -3809,6 +3824,7 @@ function limpiarFormularioRecetaBase() {
   ['recetaBaseId','recetaBaseNombre','recetaBaseDescripcion','recetaBasePreparacion','recetaBaseConservacion','recetaBasePorcionado','recetaBaseNotas'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('recetaBaseRendimiento').value='1000';
   document.getElementById('recetaBaseUnidad').value='g';
+  document.getElementById('recetaBaseProductoSalida').value='';
   ingredientesBaseSeleccionados=[];
   agregarIngredienteRecetaBase();
   document.getElementById('tituloRecetaBase').textContent='Nueva receta base';
@@ -3829,7 +3845,7 @@ async function cargarRecetasBase() {
 function filtrarRecetasBase() {
   const q=(document.getElementById('buscarRecetaBase')?.value||'').toLowerCase();
   const arr=recetasBaseActuales.filter(r=>(r.name||'').toLowerCase().includes(q));
-  document.getElementById('listaRecetasBase').innerHTML=arr.length?arr.map(r=>`<div class="base-receta-card"><h4>${escapar(r.name)}</h4><p>${escapar(r.description||'Sin descripción')}</p><p class="muted">Rendimiento estándar: ${Number(r.standard_yield).toLocaleString('es-CL')} ${escapar(r.output_unit)} · ${r.active?'Activa':'Inactiva'}</p><button type="button" onclick="editarRecetaBase('${r.id}')">Editar</button><button type="button" class="secundario" onclick="cambiarEstadoRecetaBase('${r.id}',${!r.active})">${r.active?'Desactivar':'Activar'}</button></div>`).join(''):'<p>No hay recetas base registradas.</p>';
+  document.getElementById('listaRecetasBase').innerHTML=arr.length?arr.map(r=>`<div class="base-receta-card"><h4>${escapar(r.name)}</h4><p>${escapar(r.description||'Sin descripción')}</p><p class="muted">Rendimiento estándar: ${Number(r.standard_yield).toLocaleString('es-CL')} ${escapar(r.output_unit)} · ${r.active?'Activa':'Inactiva'}</p><p class="muted">Producto de salida: ${escapar(materiasParaRecetasBase.find(m=>m.id===r.output_inventory_item_id)?.name||'Sin artículo asociado')}</p><button type="button" onclick="editarRecetaBase('${r.id}')">Editar</button><button type="button" class="secundario" onclick="cambiarEstadoRecetaBase('${r.id}',${!r.active})">${r.active?'Desactivar':'Activar'}</button></div>`).join(''):'<p>No hay recetas base registradas.</p>';
 }
 async function editarRecetaBase(id) {
   const out=document.getElementById('resultadoRecetaBase');out.textContent='Cargando receta base...';
@@ -3842,6 +3858,7 @@ async function editarRecetaBase(id) {
   document.getElementById('recetaBaseDescripcion').value=r.description||'';
   document.getElementById('recetaBaseRendimiento').value=r.standard_yield;
   document.getElementById('recetaBaseUnidad').value=r.output_unit;
+  document.getElementById('recetaBaseProductoSalida').value=r.output_inventory_item_id||'';
   document.getElementById('recetaBasePreparacion').value=r.preparation||'';
   document.getElementById('recetaBaseConservacion').value=r.storage_instructions||'';
   document.getElementById('recetaBasePorcionado').value=r.portion_notes||'';
@@ -3908,8 +3925,37 @@ async function cargarLotesProduccionBase() {
   cont.textContent='Cargando lotes...';
   const {data,error}=await cliente.from('base_production_batches').select('id,batch_code,produced_at,expiration_date,planned_quantity,actual_quantity,output_unit,status,total_cost,unit_cost,base_recipe_id,base_recipes(name)').order('produced_at',{ascending:false}).limit(50);
   if(error){cont.textContent='No se pudo cargar el historial: '+error.message;console.error(error);return;}
-  cont.innerHTML=data?.length?data.map(b=>`<div class="base-lote-card"><strong>${escapar(b.batch_code)}</strong> · ${escapar(b.base_recipes?.name||'Receta base')}<p class="muted">Planificado: ${Number(b.planned_quantity).toLocaleString('es-CL')} ${escapar(b.output_unit)} · Costo estimado: ${formatoMoneda(b.total_cost)} · Estado: ${escapar(b.status)}</p><p class="muted">Elaboración: ${new Date(b.produced_at).toLocaleString('es-CL')}${b.expiration_date?' · Vencimiento: '+escapar(b.expiration_date):''}</p></div>`).join(''):'<p>No hay lotes planificados.</p>';
+  cont.innerHTML=data?.length?data.map(b=>`<div class="base-lote-card"><strong>${escapar(b.batch_code)}</strong> · ${escapar(b.base_recipes?.name||'Receta base')}<p class="muted">Planificado: ${Number(b.planned_quantity).toLocaleString('es-CL')} ${escapar(b.output_unit)}${b.actual_quantity!==null?' · Producido: '+Number(b.actual_quantity).toLocaleString('es-CL')+' '+escapar(b.output_unit):''} · Costo: ${formatoMoneda(b.total_cost)} · Estado: <span class="base-lote-estado">${escapar(b.status)}</span></p><p class="muted">Creación: ${new Date(b.produced_at).toLocaleString('es-CL')}${b.expiration_date?' · Vencimiento: '+escapar(b.expiration_date):''}</p>${b.status==='draft'?`<div class="base-lote-acciones"><div><label for="produccionReal_${b.id}">Cantidad real (${escapar(b.output_unit)})</label><input id="produccionReal_${b.id}" type="number" min="0.0001" step="any" value="${Number(b.planned_quantity)}"></div><div><label for="produccionVence_${b.id}">Vencimiento del producto</label><input id="produccionVence_${b.id}" type="date" value="${escapar(b.expiration_date||'')}"></div><div><button type="button" onclick="finalizarLoteProduccionBase('${b.id}')">Finalizar producción</button></div></div><p class="muted">Al finalizar se descontarán ingredientes por FEFO y se ingresará el producto elaborado al inventario.</p>`:''}</div>`).join(''):'<p>No hay lotes planificados.</p>';
 }
+
+async function finalizarLoteProduccionBase(batchId) {
+  const qtyEl = document.getElementById('produccionReal_'+batchId);
+  const expEl = document.getElementById('produccionVence_'+batchId);
+  const actual = Number(qtyEl?.value);
+  const expiration = expEl?.value || null;
+  if (!(actual > 0)) { alert('Ingresa una cantidad real producida mayor que cero.'); return; }
+  if (!confirm('¿Finalizar este lote? Se descontarán ingredientes del inventario y se ingresará el producto elaborado. Esta operación no se puede repetir.')) return;
+  const cont = document.getElementById('historialProduccionBase');
+  cont.insertAdjacentHTML('afterbegin','<p id="estadoFinalizacionProduccion" class="muted">Finalizando lote...</p>');
+  let codigo = null;
+  let resultado = await cliente.rpc('finalizar_lote_produccion',{p_batch_id:batchId,p_actual_quantity:actual,p_expiration_date:expiration,p_codigo:codigo});
+  if (resultado.error && String(resultado.error.message||'').includes('STOCK_INSUFICIENTE')) {
+    const codigoIngresado = prompt('Falta stock de uno o más ingredientes. Ingresa el código compartido de autorización de administrador (6 a 12 dígitos) para continuar:');
+    if (codigoIngresado === null) { document.getElementById('estadoFinalizacionProduccion')?.remove(); return; }
+    codigo = codigoIngresado.trim();
+    resultado = await cliente.rpc('finalizar_lote_produccion',{p_batch_id:batchId,p_actual_quantity:actual,p_expiration_date:expiration,p_codigo:codigo});
+  }
+  document.getElementById('estadoFinalizacionProduccion')?.remove();
+  if (resultado.error) {
+    alert('No se pudo finalizar la producción: '+resultado.error.message+(resultado.error.details?'\n'+resultado.error.details:''));
+    console.error(resultado.error);
+    return;
+  }
+  const r = resultado.data || {};
+  alert(`Producción finalizada.\nProducto: ${r.output_item_name||'Producto elaborado'}\nCantidad ingresada: ${Number(r.actual_quantity||actual).toLocaleString('es-CL')}\nCosto unitario estimado: ${formatoMoneda(r.unit_cost||0)}${r.authorized?'\nSe registró autorización por stock insuficiente.':''}`);
+  await cargarLotesProduccionBase();
+}
+
 
 // ======================================
 // INICIO
