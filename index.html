@@ -410,6 +410,7 @@ h2 { margin-top: 28px; }
     <button onclick="mostrarPanel('panel-recetas')">Recetas comerciales</button>
     <button onclick="mostrarPanel('panel-recetas-base')">Recetas base y producción</button>
     <button onclick="mostrarPanel('panel-promociones')">Promociones</button>
+    <button onclick="mostrarPanel('panel-extras')">Extras</button>
     <button onclick="mostrarPanel('panel-compras')">Compras y proveedores</button>
     <button onclick="mostrarPanel('panel-inventario')">Inventarios</button>
     <button onclick="mostrarPanel('panel-impresion')">Impresoras</button>
@@ -737,6 +738,30 @@ h2 { margin-top: 28px; }
   </section>
 
   <!-- COMPRAS Y PROVEEDORES -->
+  <!-- ETAPA 13.3: CATÁLOGO INDEPENDIENTE DE EXTRAS -->
+  <section id="panel-extras" class="hidden">
+    <h2>Catálogo de extras</h2>
+    <p class="muted">Crea cada extra una sola vez y asígnalo a una categoría completa o a productos específicos. El extra siempre tiene precio adicional y se vincula a un artículo real del inventario.</p>
+    <div class="card">
+      <h3 id="tituloExtraCatalogo">Nuevo extra</h3>
+      <input type="hidden" id="extraCatalogoId">
+      <label>Nombre visible del extra</label><input id="extraCatalogoNombre" maxlength="120" placeholder="Ej.: Tocino extra">
+      <label>Artículo de inventario que se consumirá</label><select id="extraCatalogoInventario"><option value="">Seleccionar artículo</option></select>
+      <div class="grid">
+        <div><label>Cantidad que se agrega</label><input id="extraCatalogoCantidad" type="number" min="0.0001" step="any" value="1"></div>
+        <div><label>Precio adicional ($)</label><input id="extraCatalogoPrecio" type="number" min="1" step="1" placeholder="Ej.: 500"></div>
+      </div>
+      <label>Asignar extra a</label>
+      <select id="extraCatalogoTipo" onchange="cambiarDestinoExtraCatalogo()"><option value="category">Una categoría completa</option><option value="product">Productos específicos</option></select>
+      <div id="extraDestinoCategoria"><label>Categoría</label><select id="extraCatalogoCategoria"></select></div>
+      <div id="extraDestinoProductos" class="hidden"><label>Productos habilitados</label><div id="extraCatalogoProductos" class="lista-checks"></div></div>
+      <label>Observaciones (opcional)</label><textarea id="extraCatalogoNotas" rows="2"></textarea>
+      <div class="acciones-formulario"><button type="button" onclick="guardarExtraCatalogo()">Guardar extra</button><button type="button" class="secundario" onclick="limpiarExtraCatalogo()">Limpiar</button></div>
+      <p id="resultadoExtraCatalogo" class="resultado"></p>
+    </div>
+    <div class="card"><h3>Extras registrados</h3><button type="button" class="secundario" onclick="cargarExtrasCatalogo()">Actualizar extras</button><div id="listaExtrasCatalogo">Cargando extras...</div></div>
+  </section>
+
   <section id="panel-compras" class="hidden">
     <h2>Compras y proveedores</h2>
     <div class="card">
@@ -906,6 +931,7 @@ h2 { margin-top: 28px; }
       </p>
 
       <div id="ingredientesEditor"></div>
+      <div class="card" style="margin-top:12px"><h3>Personalización permitida por ingrediente</h3><p class="muted">Después de seleccionar ingredientes, define cuáles se pueden quitar o reemplazar. Los reemplazos no cambian el precio de venta.</p><div id="reglasIngredientesEditor">Selecciona ingredientes para configurar sus reglas.</div></div>
 
       <button class="secundario" onclick="agregarIngrediente()">
         Añadir ingrediente
@@ -1035,28 +1061,7 @@ h2 { margin-top: 28px; }
       <button type="button" class="secundario" onclick="cargarPromociones()">Actualizar lista</button>
       <div id="listaPromociones">Cargando promociones...</div>
     </div>
-    <div class="card">
-      <h3>Administración de extras</h3>
-      <p class="muted">Registra ingredientes adicionales disponibles para cada receta comercial. Cada extra tiene un precio adicional y queda vinculado al artículo correspondiente del inventario. Desactivar un extra no modifica pedidos anteriores.</p>
-      <input type="hidden" id="extraId">
-      <label for="extraReceta">Producto de la carta al que se puede agregar</label>
-      <select id="extraReceta"><option value="">Seleccionar producto</option></select>
-      <label for="extraInventario">Ingrediente / artículo de inventario</label>
-      <select id="extraInventario"><option value="">Seleccionar ingrediente</option></select>
-      <div class="grid">
-        <div><label for="extraCantidad">Cantidad que se agrega</label><input id="extraCantidad" type="number" min="0.0001" step="any" value="1"></div>
-        <div><label for="extraPrecio">Precio adicional ($)</label><input id="extraPrecio" type="number" min="1" step="1" placeholder="Ej.: 500"></div>
-      </div>
-      <p id="extraUnidadInfo" class="muted">La unidad se toma automáticamente desde la unidad base del inventario.</p>
-      <div class="acciones-formulario">
-        <button type="button" id="btnGuardarExtra" onclick="guardarExtraProducto()">Guardar extra</button>
-        <button type="button" class="secundario" onclick="limpiarFormularioExtra()">Limpiar</button>
-      </div>
-      <p id="resultadoExtra" class="resultado"></p>
-      <h3>Extras registrados</h3>
-      <button type="button" class="secundario" onclick="cargarExtrasProductos()">Actualizar extras</button>
-      <div id="listaExtrasProductos">Cargando extras...</div>
-    </div>
+
   </section>
 </section>
 
@@ -1114,7 +1119,7 @@ function nombreCategoria(categoria) {
 // ======================================
 
 function mostrarPanel(id) {
-  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-recetas-base','panel-promociones','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
+  ['panel-dashboard','panel-pos','panel-materias','panel-recetas','panel-recetas-base','panel-promociones','panel-extras','panel-compras','panel-inventario','panel-impresion','panel-cierre-caja'].forEach(panelId => {
     const panel = document.getElementById(panelId);
     if (panel) panel.classList.toggle('hidden', id !== panelId);
   });
@@ -1125,6 +1130,7 @@ function mostrarPanel(id) {
   if (id === 'panel-recetas') cargarPanelRecetas();
   if (id === 'panel-recetas-base') cargarPanelRecetasBase();
   if (id === 'panel-promociones') cargarPanelPromociones();
+  if (id === 'panel-extras') cargarPanelExtrasCatalogo();
   if (id === 'panel-compras') cargarPanelCompras();
   if (id === 'panel-inventario') cargarPanelInventario();
   if (id === 'panel-cierre-caja') { prepararInicioCierreCajaPOS(); consultarResumenCierrePOS(); cargarHistorialCierresCajaPOS(); }
@@ -2707,6 +2713,9 @@ function filtrarRecetasAdmin() {
   `).join('') : '<p>No hay recetas que coincidan con la búsqueda.</p>';
 }
 
+let reglasIngredientesEdicion = {};
+let opcionesReemplazoInventario = [];
+
 async function editarReceta(id) {
   const out = document.getElementById('resultado');
   out.textContent = 'Cargando receta...';
@@ -2735,6 +2744,18 @@ async function editarReceta(id) {
   }
 
   await cargarMateriasParaRecetas();
+  reglasIngredientesEdicion = {};
+  const idsFila = (filas || []).map(x => x.id);
+  if (idsFila.length) {
+    const {data: reglas, error: re} = await cliente.from('recipe_item_customization_rules').select('id,recipe_item_id,allow_remove,allow_replace,active,notes').in('recipe_item_id', idsFila);
+    if (re) { out.textContent = 'No se pudieron cargar las reglas de ingredientes: '+re.message; return; }
+    for (const regla of (reglas||[])) {
+      const {data: opciones, error: oe} = await cliente.from('recipe_item_replacement_options').select('replacement_inventory_item_id,replacement_quantity,replacement_unit,active').eq('rule_id',regla.id);
+      if (oe) { out.textContent = 'No se pudieron cargar los reemplazos: '+oe.message; return; }
+      const fila = (filas||[]).find(x=>x.id===regla.recipe_item_id);
+      if (fila) reglasIngredientesEdicion[fila.item_id] = {allow_remove:regla.allow_remove,allow_replace:regla.allow_replace,notes:regla.notes||'',replacements:opciones||[]};
+    }
+  }
 
   document.getElementById('recetaId').value = receta.id;
   document.getElementById('nombre').value = receta.name || '';
@@ -2751,7 +2772,8 @@ async function editarReceta(id) {
   ingredientesSeleccionados = (filas || []).map(x => ({
     id: x.item_id,
     cantidad: Number(x.quantity) || 0,
-    filaId: x.id
+    filaId: x.id,
+    ...(reglasIngredientesEdicion[x.item_id] || {})
   }));
 
   if (!ingredientesSeleccionados.length) agregarIngrediente();
@@ -2823,6 +2845,7 @@ async function cargarMateriasParaRecetas() {
   }
 
   materiasActuales = data || [];
+  opcionesReemplazoInventario = materiasActuales;
   actualizarSelectoresIngredientes();
 }
 
@@ -2903,6 +2926,27 @@ function dibujarIngredientes() {
       </div>
     `;
   }).join('');
+  dibujarReglasIngredientes();
+}
+
+function dibujarReglasIngredientes() {
+  const cont=document.getElementById('reglasIngredientesEditor'); if(!cont)return;
+  const seleccionados=ingredientesSeleccionados.filter(x=>x.id);
+  if(!seleccionados.length){cont.textContent='Selecciona ingredientes para configurar sus reglas.';return;}
+  cont.innerHTML=seleccionados.map(v=>{
+    const m=materiasActuales.find(x=>x.id===v.id); const r=reglasIngredientesEdicion[v.id]||v;
+    const checkedRemove=r.allow_remove?'checked':''; const checkedReplace=r.allow_replace?'checked':'';
+    const opts=opcionesReemplazoInventario.filter(x=>x.id!==v.id).map(x=>`<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit||x.unit||'un')}</option>`).join('');
+    const replacements=(r.replacements||[]).map(o=>`<div class="grid" style="align-items:end"><div><label>Reemplazo</label><select class="regla-reemplazo-item"><option value="">Seleccionar</option>${opcionesReemplazoInventario.filter(x=>x.id!==v.id).map(x=>`<option value="${x.id}" ${x.id===o.replacement_inventory_item_id?'selected':''}>${escapar(x.name)}</option>`).join('')}</select></div><div><label>Cantidad</label><input class="regla-reemplazo-cantidad" type="number" min="0.0001" step="any" value="${o.replacement_quantity||1}"></div><button type="button" class="secundario" onclick="this.parentElement.remove()">Quitar opción</button></div>`).join('');
+    return `<div class="card regla-ingrediente" data-item-id="${v.id}" style="margin:8px 0"><strong>${escapar(m?.name||'Ingrediente')}</strong><div class="grid"><label><input class="regla-permitir-quitar" type="checkbox" ${checkedRemove}> Se puede quitar</label><label><input class="regla-permitir-reemplazar" type="checkbox" ${checkedReplace}> Se puede reemplazar</label></div><div class="regla-reemplazos ${r.allow_replace?'':'hidden'}"><p class="muted">Los reemplazos no tienen recargo ni descuento. La cantidad se define en la unidad base del artículo sustituto.</p><div class="regla-lista-reemplazos">${replacements}</div><button type="button" class="secundario" onclick="agregarOpcionReemplazo(this)">Añadir reemplazo</button></div></div>`;
+  }).join('');
+  cont.querySelectorAll('.regla-permitir-reemplazar').forEach(ch=>ch.addEventListener('change',()=>ch.closest('.regla-ingrediente').querySelector('.regla-reemplazos').classList.toggle('hidden',!ch.checked)));
+}
+
+function agregarOpcionReemplazo(btn){
+  const cont=btn.parentElement.querySelector('.regla-lista-reemplazos');
+  const opts=opcionesReemplazoInventario.map(x=>`<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit||x.unit||'un')}</option>`).join('');
+  const row=document.createElement('div');row.className='grid';row.style.alignItems='end';row.innerHTML=`<div><label>Reemplazo</label><select class="regla-reemplazo-item"><option value="">Seleccionar</option>${opts}</select></div><div><label>Cantidad</label><input class="regla-reemplazo-cantidad" type="number" min="0.0001" step="any" value="1"></div><button type="button" class="secundario" onclick="this.parentElement.remove()">Quitar opción</button>`;cont.appendChild(row);
 }
 
 function cambiarIngrediente(i, id) {
@@ -3099,6 +3143,32 @@ async function guardarReceta() {
       console.error(ie);
       await cargarRecetasAdmin();
       return;
+    }
+  }
+
+  // Guardar reglas de personalización asociadas a las filas reales de recipe_items.
+  const {data: filasGuardadas, error: fgError} = await cliente.from('recipe_items').select('id,item_id').eq('recipe_id', recetaId);
+  if (fgError) { out.textContent='La receta se guardó, pero no se pudieron verificar sus filas para guardar reglas: '+fgError.message; return; }
+  for (const fila of (filasGuardadas||[])) {
+    const card=document.querySelector(`.regla-ingrediente[data-item-id="${fila.item_id}"]`);
+    const permitirQuitar=!!card?.querySelector('.regla-permitir-quitar')?.checked;
+    const permitirReemplazar=!!card?.querySelector('.regla-permitir-reemplazar')?.checked;
+    const {data: reglaExistente, error: er}=await cliente.from('recipe_item_customization_rules').select('id').eq('recipe_item_id',fila.id).maybeSingle();
+    if(er){out.textContent='No se pudo consultar una regla de ingrediente: '+er.message;return;}
+    if(!permitirQuitar&&!permitirReemplazar){
+      if(reglaExistente){await cliente.from('recipe_item_replacement_options').delete().eq('rule_id',reglaExistente.id);const {error:de}=await cliente.from('recipe_item_customization_rules').delete().eq('id',reglaExistente.id);if(de){out.textContent='No se pudo quitar una regla: '+de.message;return;}}
+      continue;
+    }
+    const payloadRegla={recipe_item_id:fila.id,allow_remove:permitirQuitar,allow_replace:permitirReemplazar,active:true};
+    let ruleId=reglaExistente?.id;
+    if(ruleId){const {error:ue}=await cliente.from('recipe_item_customization_rules').update(payloadRegla).eq('id',ruleId);if(ue){out.textContent='No se pudo actualizar regla: '+ue.message;return;}}
+    else{const {data:nr,error:ne}=await cliente.from('recipe_item_customization_rules').insert(payloadRegla).select('id').single();if(ne){out.textContent='No se pudo crear regla: '+ne.message;return;}ruleId=nr.id;}
+    await cliente.from('recipe_item_replacement_options').delete().eq('rule_id',ruleId);
+    if(permitirReemplazar){
+      const opciones=[...card.querySelectorAll('.regla-lista-reemplazos .grid')].map(row=>({replacement_inventory_item_id:row.querySelector('.regla-reemplazo-item')?.value,replacement_quantity:Number(row.querySelector('.regla-reemplazo-cantidad')?.value),replacement_unit:(opcionesReemplazoInventario.find(x=>x.id===row.querySelector('.regla-reemplazo-item')?.value)?.base_unit||opcionesReemplazoInventario.find(x=>x.id===row.querySelector('.regla-reemplazo-item')?.value)?.unit||'un')})).filter(x=>x.replacement_inventory_item_id&&x.replacement_quantity>0);
+      if(!opciones.length){out.textContent='Cada ingrediente marcado como reemplazable debe tener al menos una opción válida.';return;}
+      const {error:oe}=await cliente.from('recipe_item_replacement_options').insert(opciones.map(x=>({...x,rule_id:ruleId,active:true})));
+      if(oe){out.textContent='No se pudieron guardar las opciones de reemplazo: '+oe.message;return;}
     }
   }
 
@@ -4032,100 +4102,43 @@ const categoriasPromo = [
 async function cargarPanelPromociones() {
   await cargarRecetasParaPromociones();
   await cargarPromociones();
-  await prepararAdministracionExtras();
   if (!document.querySelector('#promocionGrupos .promo-grupo')) agregarGrupoPromocion();
 }
 
-let inventarioParaExtras = [];
-let extrasActuales = [];
-
-async function prepararAdministracionExtras(){
-  const receta=document.getElementById('extraReceta');
-  const inventario=document.getElementById('extraInventario');
-  if(!receta||!inventario)return;
-  receta.innerHTML='<option value="">Seleccionar producto</option>'+recetasParaPromociones.map(r=>`<option value="${r.id}">${escapar(r.name)} · ${escapar(nombreCategoria(r.category))}</option>`).join('');
-  const {data,error}=await cliente.from('inventory_items')
-    .select('id,name,item_type,unit,base_unit,active,area_id')
-    .eq('active',true).in('item_type',['raw_material','beverage']).order('name');
-  if(error){document.getElementById('resultadoExtra').textContent='No se pudo cargar el inventario: '+error.message;console.error(error);return;}
-  inventarioParaExtras=data||[];
-  inventario.innerHTML='<option value="">Seleccionar ingrediente</option>'+inventarioParaExtras.map(x=>`<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit||x.unit||'un')}</option>`).join('');
-  inventario.onchange=actualizarUnidadExtra;
-  actualizarUnidadExtra();
-  await cargarExtrasProductos();
+let extrasCatalogoActuales=[];
+let inventarioExtrasCatalogo=[];
+async function cargarPanelExtrasCatalogo(){
+  await cargarRecetasParaPromociones();
+  const {data:items,error}=await cliente.from('inventory_items').select('id,name,item_type,unit,base_unit,active').eq('active',true).in('item_type',['raw_material','beverage']).order('name');
+  if(error){document.getElementById('resultadoExtraCatalogo').textContent='No se pudo cargar inventario: '+error.message;return;}
+  inventarioExtrasCatalogo=items||[];
+  document.getElementById('extraCatalogoInventario').innerHTML='<option value="">Seleccionar artículo</option>'+inventarioExtrasCatalogo.map(x=>`<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit||x.unit||'un')}</option>`).join('');
+  const cats=[...new Map(recetasParaPromociones.map(r=>[r.category,{value:r.category,label:nombreCategoria(r.category)}])).values()];
+  document.getElementById('extraCatalogoCategoria').innerHTML=cats.map(c=>`<option value="${c.value}">${escapar(c.label)}</option>`).join('');
+  document.getElementById('extraCatalogoProductos').innerHTML=recetasParaPromociones.map(r=>`<label style="display:block"><input type="checkbox" value="${r.id}"> ${escapar(r.name)} · ${escapar(nombreCategoria(r.category))}</label>`).join('');
+  await cargarExtrasCatalogo();
 }
-
-function actualizarUnidadExtra(){
-  const id=document.getElementById('extraInventario')?.value;
-  const item=inventarioParaExtras.find(x=>x.id===id);
-  document.getElementById('extraUnidadInfo').textContent=item?'Unidad de consumo: '+(item.base_unit||item.unit||'un')+'. La cantidad se descontará usando esta unidad.':'La unidad se toma automáticamente desde la unidad base del inventario.';
+function cambiarDestinoExtraCatalogo(){const cat=document.getElementById('extraCatalogoTipo').value==='category';document.getElementById('extraDestinoCategoria').classList.toggle('hidden',!cat);document.getElementById('extraDestinoProductos').classList.toggle('hidden',cat);}
+function limpiarExtraCatalogo(){['extraCatalogoId','extraCatalogoNombre','extraCatalogoPrecio','extraCatalogoNotas'].forEach(id=>document.getElementById(id).value='');document.getElementById('extraCatalogoInventario').value='';document.getElementById('extraCatalogoCantidad').value='1';document.getElementById('extraCatalogoTipo').value='category';document.querySelectorAll('#extraCatalogoProductos input').forEach(x=>x.checked=false);document.getElementById('tituloExtraCatalogo').textContent='Nuevo extra';document.getElementById('resultadoExtraCatalogo').textContent='';cambiarDestinoExtraCatalogo();}
+async function guardarExtraCatalogo(){
+ const out=document.getElementById('resultadoExtraCatalogo'),id=document.getElementById('extraCatalogoId').value||null,name=document.getElementById('extraCatalogoNombre').value.trim(),inventory_item_id=document.getElementById('extraCatalogoInventario').value,quantity=Number(document.getElementById('extraCatalogoCantidad').value),extra_price=Number(document.getElementById('extraCatalogoPrecio').value),target_type=document.getElementById('extraCatalogoTipo').value;
+ const item=inventarioExtrasCatalogo.find(x=>x.id===inventory_item_id);if(!name||!item||!(quantity>0)||!(extra_price>0)){out.textContent='Completa nombre, artículo, cantidad y precio adicional mayor que cero.';return;}
+ let targets=[];if(target_type==='category'){const category=document.getElementById('extraCatalogoCategoria').value;if(!category){out.textContent='Selecciona una categoría.';return;}targets=[{target_type:'category',target_category:category,recipe_id:null}];}else{targets=[...document.querySelectorAll('#extraCatalogoProductos input:checked')].map(x=>({target_type:'product',target_category:null,recipe_id:x.value}));if(!targets.length){out.textContent='Selecciona al menos un producto.';return;}}
+ out.textContent='Guardando...';const payload={name,inventory_item_id,quantity,unit:item.base_unit||item.unit||'un',extra_price,active:true,notes:document.getElementById('extraCatalogoNotas').value.trim()||null};
+ let extraId=id;if(id){const {error}=await cliente.from('pos_extras').update(payload).eq('id',id);if(error){out.textContent='Error al actualizar extra: '+error.message;return;}}else{const {data,error}=await cliente.from('pos_extras').insert(payload).select('id').single();if(error){out.textContent='Error al crear extra: '+error.message;return;}extraId=data.id;}
+ const {error:de}=await cliente.from('pos_extra_assignments').delete().eq('extra_id',extraId);if(de){out.textContent='El extra se guardó, pero no se pudieron actualizar sus asignaciones: '+de.message;return;}
+ const {error:ae}=await cliente.from('pos_extra_assignments').insert(targets.map(t=>({...t,extra_id:extraId,active:true})));if(ae){out.textContent='El extra se guardó, pero falló la asignación: '+ae.message;return;}
+ out.textContent='Extra guardado y asignado correctamente.';limpiarExtraCatalogo();await cargarExtrasCatalogo();
 }
-
-function limpiarFormularioExtra(){
-  document.getElementById('extraId').value='';
-  document.getElementById('extraReceta').value='';
-  document.getElementById('extraInventario').value='';
-  document.getElementById('extraCantidad').value='1';
-  document.getElementById('extraPrecio').value='';
-  document.getElementById('btnGuardarExtra').textContent='Guardar extra';
-  document.getElementById('resultadoExtra').textContent='';
-  actualizarUnidadExtra();
+async function cargarExtrasCatalogo(){
+ const cont=document.getElementById('listaExtrasCatalogo');if(!cont)return;cont.textContent='Cargando extras...';
+ const {data,error}=await cliente.from('pos_extras').select('id,name,inventory_item_id,quantity,unit,extra_price,active,notes').order('name');if(error){cont.textContent='No se pudieron cargar los extras: '+error.message;return;}extrasCatalogoActuales=data||[];
+ if(!extrasCatalogoActuales.length){cont.innerHTML='<p class="muted">Todavía no hay extras creados.</p>';return;}
+ const {data:asigs,error:ae}=await cliente.from('pos_extra_assignments').select('extra_id,target_type,target_category,recipe_id,active');if(ae){cont.textContent='No se pudieron cargar asignaciones: '+ae.message;return;}
+ cont.innerHTML=extrasCatalogoActuales.map(x=>{const aa=(asigs||[]).filter(a=>a.extra_id===x.id&&a.active);const destinos=aa.map(a=>a.target_type==='category'?'Categoría: '+nombreCategoria(a.target_category):'Producto: '+(recetasParaPromociones.find(r=>r.id===a.recipe_id)?.name||'Producto')).join(' · ');return `<div class="card" style="margin:10px 0"><strong>${escapar(x.name)}</strong><p>${escapar(x.quantity)} ${escapar(x.unit)} · Adicional ${formatoMoneda(x.extra_price)}</p><p>Asignado a: ${escapar(destinos||'Sin asignación')}</p><p class="muted">${x.active?'Activo':'Inactivo'}</p><button type="button" class="secundario" onclick="editarExtraCatalogo('${x.id}')">Editar</button> <button type="button" class="secundario" onclick="cambiarEstadoExtraCatalogo('${x.id}',${!x.active})">${x.active?'Desactivar':'Activar'}</button></div>`;}).join('');
 }
-
-async function guardarExtraProducto(){
-  const out=document.getElementById('resultadoExtra');
-  const id=document.getElementById('extraId').value||null;
-  const recipe_id=document.getElementById('extraReceta').value;
-  const inventory_item_id=document.getElementById('extraInventario').value;
-  const quantity=Number(document.getElementById('extraCantidad').value);
-  const extra_price=Number(document.getElementById('extraPrecio').value);
-  const item=inventarioParaExtras.find(x=>x.id===inventory_item_id);
-  if(!recipe_id||!recetasParaPromociones.some(r=>r.id===recipe_id)){out.textContent='Selecciona un producto comercial activo.';return;}
-  if(!item){out.textContent='Selecciona un ingrediente activo del inventario.';return;}
-  if(!Number.isFinite(quantity)||quantity<=0){out.textContent='La cantidad debe ser mayor que cero.';return;}
-  if(!Number.isFinite(extra_price)||extra_price<=0){out.textContent='El precio adicional debe ser mayor que cero.';return;}
-  const payload={recipe_id,inventory_item_id,name:item.name,quantity,unit:item.base_unit||item.unit||'un',extra_price,active:true};
-  out.textContent='Guardando extra...';
-  const query=id?cliente.from('pos_product_modifiers').update(payload).eq('id',id):cliente.from('pos_product_modifiers').insert(payload);
-  const {error}=await query;
-  if(error){out.textContent='No se pudo guardar el extra: '+error.message;console.error(error);return;}
-  out.textContent='Extra guardado correctamente.';
-  limpiarFormularioExtra();
-  await cargarExtrasProductos();
-}
-
-async function cargarExtrasProductos(){
-  const cont=document.getElementById('listaExtrasProductos');if(!cont)return;
-  cont.textContent='Cargando extras...';
-  const {data,error}=await cliente.from('pos_product_modifiers')
-    .select('id,recipe_id,inventory_item_id,name,quantity,unit,extra_price,active,recipes(name)')
-    .order('name');
-  if(error){cont.textContent='No se pudieron cargar los extras: '+error.message;console.error(error);return;}
-  extrasActuales=data||[];
-  if(!extrasActuales.length){cont.innerHTML='<p class="muted">Todavía no hay extras registrados.</p>';return;}
-  cont.innerHTML=extrasActuales.map(x=>`<div class="card" style="margin:10px 0"><strong>${escapar(x.name)}</strong><p>Producto: ${escapar(x.recipes?.name||'Producto no disponible')}</p><p>Cantidad: ${escapar(x.quantity)} ${escapar(x.unit)} · Adicional: ${formatoMoneda(x.extra_price)}</p><p class="muted">${x.active?'Activo':'Inactivo'}</p><button type="button" class="secundario" onclick="editarExtraProducto('${x.id}')">Editar</button> <button type="button" class="secundario" onclick="cambiarEstadoExtraProducto('${x.id}',${!x.active})">${x.active?'Desactivar':'Activar'}</button></div>`).join('');
-}
-
-function editarExtraProducto(id){
-  const x=extrasActuales.find(z=>z.id===id);if(!x)return;
-  document.getElementById('extraId').value=x.id;
-  document.getElementById('extraReceta').value=x.recipe_id;
-  document.getElementById('extraInventario').value=x.inventory_item_id;
-  document.getElementById('extraCantidad').value=x.quantity;
-  document.getElementById('extraPrecio').value=x.extra_price;
-  document.getElementById('btnGuardarExtra').textContent='Guardar cambios';
-  document.getElementById('resultadoExtra').textContent='Editando extra. Al guardar se actualizará su configuración vigente.';
-  actualizarUnidadExtra();
-  document.getElementById('extraReceta').scrollIntoView({behavior:'smooth',block:'center'});
-}
-
-async function cambiarEstadoExtraProducto(id,active){
-  const x=extrasActuales.find(z=>z.id===id);if(!x)return;
-  if(!confirm(`¿Confirmas ${active?'activar':'desactivar'} el extra "${x.name}"?`))return;
-  const {error}=await cliente.from('pos_product_modifiers').update({active}).eq('id',id);
-  if(error){alert('No se pudo cambiar el estado del extra: '+error.message);return;}
-  await cargarExtrasProductos();
-}
+async function editarExtraCatalogo(id){const x=extrasCatalogoActuales.find(z=>z.id===id);if(!x)return;const {data:asigs,error}=await cliente.from('pos_extra_assignments').select('*').eq('extra_id',id).eq('active',true);if(error){alert(error.message);return;}document.getElementById('extraCatalogoId').value=x.id;document.getElementById('extraCatalogoNombre').value=x.name;document.getElementById('extraCatalogoInventario').value=x.inventory_item_id;document.getElementById('extraCatalogoCantidad').value=x.quantity;document.getElementById('extraCatalogoPrecio').value=x.extra_price;document.getElementById('extraCatalogoNotas').value=x.notes||'';const first=asigs?.[0];document.getElementById('extraCatalogoTipo').value=first?.target_type||'category';cambiarDestinoExtraCatalogo();if(first?.target_type==='category')document.getElementById('extraCatalogoCategoria').value=first.target_category;else{const ids=(asigs||[]).map(a=>a.recipe_id);document.querySelectorAll('#extraCatalogoProductos input').forEach(c=>c.checked=ids.includes(c.value));}document.getElementById('tituloExtraCatalogo').textContent='Editar extra';document.getElementById('extraCatalogoNombre').scrollIntoView({behavior:'smooth',block:'center'});}
+async function cambiarEstadoExtraCatalogo(id,active){const {error}=await cliente.from('pos_extras').update({active}).eq('id',id);if(error){alert('No se pudo cambiar el estado: '+error.message);return;}await cargarExtrasCatalogo();}
 
 async function cargarRecetasParaPromociones() {
   const {data,error} = await cliente.from('recipes')
