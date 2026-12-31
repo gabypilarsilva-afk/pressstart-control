@@ -1035,6 +1035,28 @@ h2 { margin-top: 28px; }
       <button type="button" class="secundario" onclick="cargarPromociones()">Actualizar lista</button>
       <div id="listaPromociones">Cargando promociones...</div>
     </div>
+    <div class="card">
+      <h3>Administración de extras</h3>
+      <p class="muted">Registra ingredientes adicionales disponibles para cada receta comercial. Cada extra tiene un precio adicional y queda vinculado al artículo correspondiente del inventario. Desactivar un extra no modifica pedidos anteriores.</p>
+      <input type="hidden" id="extraId">
+      <label for="extraReceta">Producto de la carta al que se puede agregar</label>
+      <select id="extraReceta"><option value="">Seleccionar producto</option></select>
+      <label for="extraInventario">Ingrediente / artículo de inventario</label>
+      <select id="extraInventario"><option value="">Seleccionar ingrediente</option></select>
+      <div class="grid">
+        <div><label for="extraCantidad">Cantidad que se agrega</label><input id="extraCantidad" type="number" min="0.0001" step="any" value="1"></div>
+        <div><label for="extraPrecio">Precio adicional ($)</label><input id="extraPrecio" type="number" min="1" step="1" placeholder="Ej.: 500"></div>
+      </div>
+      <p id="extraUnidadInfo" class="muted">La unidad se toma automáticamente desde la unidad base del inventario.</p>
+      <div class="acciones-formulario">
+        <button type="button" id="btnGuardarExtra" onclick="guardarExtraProducto()">Guardar extra</button>
+        <button type="button" class="secundario" onclick="limpiarFormularioExtra()">Limpiar</button>
+      </div>
+      <p id="resultadoExtra" class="resultado"></p>
+      <h3>Extras registrados</h3>
+      <button type="button" class="secundario" onclick="cargarExtrasProductos()">Actualizar extras</button>
+      <div id="listaExtrasProductos">Cargando extras...</div>
+    </div>
   </section>
 </section>
 
@@ -4010,7 +4032,99 @@ const categoriasPromo = [
 async function cargarPanelPromociones() {
   await cargarRecetasParaPromociones();
   await cargarPromociones();
+  await prepararAdministracionExtras();
   if (!document.querySelector('#promocionGrupos .promo-grupo')) agregarGrupoPromocion();
+}
+
+let inventarioParaExtras = [];
+let extrasActuales = [];
+
+async function prepararAdministracionExtras(){
+  const receta=document.getElementById('extraReceta');
+  const inventario=document.getElementById('extraInventario');
+  if(!receta||!inventario)return;
+  receta.innerHTML='<option value="">Seleccionar producto</option>'+recetasParaPromociones.map(r=>`<option value="${r.id}">${escapar(r.name)} · ${escapar(nombreCategoria(r.category))}</option>`).join('');
+  const {data,error}=await cliente.from('inventory_items')
+    .select('id,name,item_type,unit,base_unit,active,area_id')
+    .eq('active',true).in('item_type',['raw_material','beverage']).order('name');
+  if(error){document.getElementById('resultadoExtra').textContent='No se pudo cargar el inventario: '+error.message;console.error(error);return;}
+  inventarioParaExtras=data||[];
+  inventario.innerHTML='<option value="">Seleccionar ingrediente</option>'+inventarioParaExtras.map(x=>`<option value="${x.id}">${escapar(x.name)} · ${escapar(x.base_unit||x.unit||'un')}</option>`).join('');
+  inventario.onchange=actualizarUnidadExtra;
+  actualizarUnidadExtra();
+  await cargarExtrasProductos();
+}
+
+function actualizarUnidadExtra(){
+  const id=document.getElementById('extraInventario')?.value;
+  const item=inventarioParaExtras.find(x=>x.id===id);
+  document.getElementById('extraUnidadInfo').textContent=item?'Unidad de consumo: '+(item.base_unit||item.unit||'un')+'. La cantidad se descontará usando esta unidad.':'La unidad se toma automáticamente desde la unidad base del inventario.';
+}
+
+function limpiarFormularioExtra(){
+  document.getElementById('extraId').value='';
+  document.getElementById('extraReceta').value='';
+  document.getElementById('extraInventario').value='';
+  document.getElementById('extraCantidad').value='1';
+  document.getElementById('extraPrecio').value='';
+  document.getElementById('btnGuardarExtra').textContent='Guardar extra';
+  document.getElementById('resultadoExtra').textContent='';
+  actualizarUnidadExtra();
+}
+
+async function guardarExtraProducto(){
+  const out=document.getElementById('resultadoExtra');
+  const id=document.getElementById('extraId').value||null;
+  const recipe_id=document.getElementById('extraReceta').value;
+  const inventory_item_id=document.getElementById('extraInventario').value;
+  const quantity=Number(document.getElementById('extraCantidad').value);
+  const extra_price=Number(document.getElementById('extraPrecio').value);
+  const item=inventarioParaExtras.find(x=>x.id===inventory_item_id);
+  if(!recipe_id||!recetasParaPromociones.some(r=>r.id===recipe_id)){out.textContent='Selecciona un producto comercial activo.';return;}
+  if(!item){out.textContent='Selecciona un ingrediente activo del inventario.';return;}
+  if(!Number.isFinite(quantity)||quantity<=0){out.textContent='La cantidad debe ser mayor que cero.';return;}
+  if(!Number.isFinite(extra_price)||extra_price<=0){out.textContent='El precio adicional debe ser mayor que cero.';return;}
+  const payload={recipe_id,inventory_item_id,name:item.name,quantity,unit:item.base_unit||item.unit||'un',extra_price,active:true};
+  out.textContent='Guardando extra...';
+  const query=id?cliente.from('pos_product_modifiers').update(payload).eq('id',id):cliente.from('pos_product_modifiers').insert(payload);
+  const {error}=await query;
+  if(error){out.textContent='No se pudo guardar el extra: '+error.message;console.error(error);return;}
+  out.textContent='Extra guardado correctamente.';
+  limpiarFormularioExtra();
+  await cargarExtrasProductos();
+}
+
+async function cargarExtrasProductos(){
+  const cont=document.getElementById('listaExtrasProductos');if(!cont)return;
+  cont.textContent='Cargando extras...';
+  const {data,error}=await cliente.from('pos_product_modifiers')
+    .select('id,recipe_id,inventory_item_id,name,quantity,unit,extra_price,active,recipes(name)')
+    .order('name');
+  if(error){cont.textContent='No se pudieron cargar los extras: '+error.message;console.error(error);return;}
+  extrasActuales=data||[];
+  if(!extrasActuales.length){cont.innerHTML='<p class="muted">Todavía no hay extras registrados.</p>';return;}
+  cont.innerHTML=extrasActuales.map(x=>`<div class="card" style="margin:10px 0"><strong>${escapar(x.name)}</strong><p>Producto: ${escapar(x.recipes?.name||'Producto no disponible')}</p><p>Cantidad: ${escapar(x.quantity)} ${escapar(x.unit)} · Adicional: ${formatoMoneda(x.extra_price)}</p><p class="muted">${x.active?'Activo':'Inactivo'}</p><button type="button" class="secundario" onclick="editarExtraProducto('${x.id}')">Editar</button> <button type="button" class="secundario" onclick="cambiarEstadoExtraProducto('${x.id}',${!x.active})">${x.active?'Desactivar':'Activar'}</button></div>`).join('');
+}
+
+function editarExtraProducto(id){
+  const x=extrasActuales.find(z=>z.id===id);if(!x)return;
+  document.getElementById('extraId').value=x.id;
+  document.getElementById('extraReceta').value=x.recipe_id;
+  document.getElementById('extraInventario').value=x.inventory_item_id;
+  document.getElementById('extraCantidad').value=x.quantity;
+  document.getElementById('extraPrecio').value=x.extra_price;
+  document.getElementById('btnGuardarExtra').textContent='Guardar cambios';
+  document.getElementById('resultadoExtra').textContent='Editando extra. Al guardar se actualizará su configuración vigente.';
+  actualizarUnidadExtra();
+  document.getElementById('extraReceta').scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+async function cambiarEstadoExtraProducto(id,active){
+  const x=extrasActuales.find(z=>z.id===id);if(!x)return;
+  if(!confirm(`¿Confirmas ${active?'activar':'desactivar'} el extra "${x.name}"?`))return;
+  const {error}=await cliente.from('pos_product_modifiers').update({active}).eq('id',id);
+  if(error){alert('No se pudo cambiar el estado del extra: '+error.message);return;}
+  await cargarExtrasProductos();
 }
 
 async function cargarRecetasParaPromociones() {
