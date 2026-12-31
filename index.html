@@ -1020,10 +1020,10 @@ h2 { margin-top: 28px; }
       </div>
       <label for="promocionNotas">Notas internas</label>
       <textarea id="promocionNotas" rows="2"></textarea>
-      <h3>Productos incluidos</h3>
-      <p class="muted">Selecciona recetas comerciales existentes y define cuántas unidades incluye la promoción. Puedes agregar más de un producto y repetir una receta en líneas separadas si necesitas distinguir componentes.</p>
-      <div id="promocionComponentes"></div>
-      <button type="button" class="secundario" onclick="agregarComponentePromocion()">Añadir producto</button>
+      <h3>Grupos de selección y productos incluidos</h3>
+      <p class="muted">Crea grupos como “Elige 2 hamburguesas” o “Elige 2 bebidas”. Selecciona una categoría y marca únicamente los productos permitidos en esta promoción. Los productos no marcados quedan excluidos solo de este grupo.</p>
+      <div id="promocionGrupos"></div>
+      <button type="button" class="secundario" onclick="agregarGrupoPromocion()">Añadir grupo</button>
       <div class="acciones-formulario" style="margin-top:14px">
         <button type="button" id="btnGuardarPromocion" onclick="guardarPromocion()">Guardar promoción</button>
         <button type="button" class="secundario" onclick="limpiarFormularioPromocion()">Limpiar</button>
@@ -3996,138 +3996,149 @@ async function finalizarLoteProduccionBase(batchId) {
 
 
 // ======================================
-// ETAPA 13.2.2: ADMINISTRACIÓN DE PROMOCIONES
+// ETAPA 13.2.2: PROMOCIONES CON GRUPOS Y OPCIONES PERMITIDAS
 // ======================================
 let recetasParaPromociones = [];
 let promocionesActuales = [];
+const categoriasPromo = [
+  {value:'hamburger',label:'Hamburguesas'},
+  {value:'sandwich',label:'Sándwiches'},
+  {value:'beverage',label:'Bebidas y jugos'},
+  {value:'other',label:'Otros'}
+];
 
 async function cargarPanelPromociones() {
   await cargarRecetasParaPromociones();
   await cargarPromociones();
-  if (!document.querySelector('#promocionComponentes .promocion-componente')) agregarComponentePromocion();
+  if (!document.querySelector('#promocionGrupos .promo-grupo')) agregarGrupoPromocion();
 }
 
 async function cargarRecetasParaPromociones() {
-  const { data, error } = await cliente.from('recipes')
-    .select('id,name,category,sale_price,active')
-    .eq('active', true).order('name');
-  if (error) {
-    document.getElementById('resultadoPromocion').textContent = 'No se pudieron cargar las recetas comerciales: ' + error.message;
-    console.error(error);
-    return;
-  }
-  recetasParaPromociones = data || [];
-  document.querySelectorAll('#promocionComponentes select').forEach(sel => {
-    const actual = sel.value;
-    sel.innerHTML = '<option value="">Seleccionar producto</option>' + recetasParaPromociones.map(r =>
-      `<option value="${r.id}">${escapar(r.name)} · ${formatoMoneda(r.sale_price || 0)}</option>`).join('');
-    if (recetasParaPromociones.some(r => r.id === actual)) sel.value = actual;
-  });
+  const {data,error} = await cliente.from('recipes')
+    .select('id,name,category,sale_price,active').eq('active',true).order('name');
+  if(error){document.getElementById('resultadoPromocion').textContent='No se pudieron cargar las recetas comerciales: '+error.message;console.error(error);return;}
+  recetasParaPromociones=data||[];
+  document.querySelectorAll('#promocionGrupos .promo-grupo').forEach(g=>renderizarOpcionesGrupo(g));
 }
 
-function agregarComponentePromocion(recetaId = '', cantidad = 1, etiqueta = '') {
-  const cont = document.getElementById('promocionComponentes');
-  const fila = document.createElement('div');
-  fila.className = 'promocion-componente card';
-  fila.style.marginBottom = '10px';
-  const opciones = '<option value="">Seleccionar producto</option>' + recetasParaPromociones.map(r =>
-    `<option value="${r.id}" ${r.id === recetaId ? 'selected' : ''}>${escapar(r.name)} · ${formatoMoneda(r.sale_price || 0)}</option>`).join('');
-  fila.innerHTML = `<label>Producto incluido</label><select class="promo-receta">${opciones}</select>
-    <div class="grid"><div><label>Cantidad</label><input class="promo-cantidad" type="number" min="0.001" step="any" value="${Number(cantidad) || 1}"></div>
-    <div><label>Nombre del componente (opcional)</label><input class="promo-etiqueta" maxlength="120" value="${escapar(etiqueta)}" placeholder="Ej.: Hamburguesa 1"></div></div>
-    <button type="button" class="secundario" onclick="this.closest('.promocion-componente').remove()">Quitar componente</button>`;
-  cont.appendChild(fila);
+function agregarGrupoPromocion(tipo='selection',nombre='',cantidad=1,categoria='hamburger',ids=[]) {
+  const cont=document.getElementById('promocionGrupos');
+  const g=document.createElement('div');
+  g.className='promo-grupo card';g.style.margin='12px 0';
+  g.dataset.selectedIds=JSON.stringify(ids||[]);
+  g.innerHTML=`<div class="grid">
+    <div><label>Nombre del grupo</label><input class="promo-grupo-nombre" maxlength="120" placeholder="Ej.: Elige tus hamburguesas" value="${escapar(nombre)}"></div>
+    <div><label>Tipo de grupo</label><select class="promo-grupo-tipo" onchange="actualizarTipoGrupo(this)"><option value="selection" ${tipo==='selection'?'selected':''}>El cliente elige</option><option value="included" ${tipo==='included'?'selected':''}>Producto incluido fijo</option></select></div>
+    <div class="promo-cantidad-wrap"><label>Unidades que debe elegir</label><input class="promo-grupo-cantidad" type="number" min="1" step="1" value="${Math.max(1,Number(cantidad)||1)}"></div>
+    <div><label>Tipo de productos</label><select class="promo-grupo-categoria" onchange="renderizarOpcionesGrupo(this.closest('.promo-grupo'))">${categoriasPromo.map(c=>`<option value="${c.value}" ${categoria===c.value?'selected':''}>${c.label}</option>`).join('')}</select></div>
+  </div>
+  <div class="promo-opciones"></div>
+  <button type="button" class="secundario" onclick="this.closest('.promo-grupo').remove()">Quitar grupo</button>`;
+  cont.appendChild(g);renderizarOpcionesGrupo(g);actualizarTipoGrupo(g.querySelector('.promo-grupo-tipo'));
 }
 
-function limpiarFormularioPromocion() {
-  document.getElementById('promocionId').value = '';
-  document.getElementById('promocionNombre').value = '';
-  document.getElementById('promocionDescripcion').value = '';
-  document.getElementById('promocionPrecio').value = '';
-  document.getElementById('promocionDesde').value = '';
-  document.getElementById('promocionHasta').value = '';
-  document.getElementById('promocionNotas').value = '';
-  document.getElementById('promocionComponentes').innerHTML = '';
-  document.getElementById('tituloPromocion').textContent = 'Nueva promoción';
-  document.getElementById('btnGuardarPromocion').textContent = 'Guardar promoción';
-  document.getElementById('resultadoPromocion').textContent = '';
-  agregarComponentePromocion();
+function actualizarTipoGrupo(sel){
+  const g=sel.closest('.promo-grupo');
+  const wrap=g.querySelector('.promo-cantidad-wrap');
+  if(wrap)wrap.style.display=sel.value==='included'?'none':'';
+  if(sel.value==='included')g.querySelector('.promo-grupo-cantidad').value=1;
 }
 
-async function guardarPromocion() {
-  const salida = document.getElementById('resultadoPromocion');
-  const id = document.getElementById('promocionId').value || null;
-  const nombre = document.getElementById('promocionNombre').value.trim();
-  const precio = Number(document.getElementById('promocionPrecio').value);
-  const desde = document.getElementById('promocionDesde').value || null;
-  const hasta = document.getElementById('promocionHasta').value || null;
-  const filas = [...document.querySelectorAll('#promocionComponentes .promocion-componente')];
-  const componentes = filas.map(f => ({
-    recipe_id: f.querySelector('.promo-receta').value,
-    quantity: Number(f.querySelector('.promo-cantidad').value),
-    component_label: f.querySelector('.promo-etiqueta').value.trim() || null
+function renderizarOpcionesGrupo(g){
+  if(!g)return;
+  const cat=g.querySelector('.promo-grupo-categoria')?.value||'hamburger';
+  let selected=[];try{selected=JSON.parse(g.dataset.selectedIds||'[]');}catch{}
+  g.querySelectorAll('.promo-opcion:checked').forEach(x=>{if(!selected.includes(x.value))selected.push(x.value);});
+  const disponibles=recetasParaPromociones.filter(r=>r.category===cat);
+  const box=g.querySelector('.promo-opciones');
+  if(!disponibles.length){box.innerHTML='<p class="muted">No hay recetas activas en esta categoría.</p>';return;}
+  box.innerHTML=`<p><strong>Productos permitidos en esta promoción</strong></p>
+    <div class="acciones-formulario"><button type="button" class="secundario" onclick="marcarOpcionesGrupo(this,true)">Seleccionar todos</button><button type="button" class="secundario" onclick="marcarOpcionesGrupo(this,false)">Desmarcar todos</button></div>
+    <div class="grid">${disponibles.map(r=>`<label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input class="promo-opcion" type="checkbox" value="${r.id}" ${selected.includes(r.id)?'checked':''} onchange="guardarSeleccionGrupo(this)"> <span>${escapar(r.name)} · ${formatoMoneda(r.sale_price||0)}</span></label>`).join('')}</div>`;
+  guardarSeleccionGrupo(g.querySelector('.promo-opcion'));
+}
+
+function guardarSeleccionGrupo(el){
+  const g=el?.closest('.promo-grupo');if(!g)return;
+  g.dataset.selectedIds=JSON.stringify([...g.querySelectorAll('.promo-opcion:checked')].map(x=>x.value));
+}
+function marcarOpcionesGrupo(btn,marcar){
+  const g=btn.closest('.promo-grupo');g.querySelectorAll('.promo-opcion').forEach(x=>x.checked=marcar);guardarSeleccionGrupo(g.querySelector('.promo-opcion'));
+}
+
+function limpiarFormularioPromocion(){
+  ['promocionId','promocionNombre','promocionDescripcion','promocionPrecio','promocionDesde','promocionHasta','promocionNotas'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('promocionGrupos').innerHTML='';
+  document.getElementById('tituloPromocion').textContent='Nueva promoción';
+  document.getElementById('btnGuardarPromocion').textContent='Guardar promoción';
+  document.getElementById('resultadoPromocion').textContent='';
+  agregarGrupoPromocion();
+}
+
+async function guardarPromocion(){
+  const salida=document.getElementById('resultadoPromocion');
+  const id=document.getElementById('promocionId').value||null;
+  const nombre=document.getElementById('promocionNombre').value.trim();
+  const precio=Number(document.getElementById('promocionPrecio').value);
+  const desde=document.getElementById('promocionDesde').value||null;
+  const hasta=document.getElementById('promocionHasta').value||null;
+  const grupos=[...document.querySelectorAll('#promocionGrupos .promo-grupo')].map((g,i)=>({
+    name:g.querySelector('.promo-grupo-nombre').value.trim(),
+    group_type:g.querySelector('.promo-grupo-tipo').value,
+    selection_quantity:Number(g.querySelector('.promo-grupo-cantidad').value)||1,
+    options:[...g.querySelectorAll('.promo-opcion:checked')].map(x=>x.value),sort_order:i
   }));
-  if (!nombre) { salida.textContent = 'Ingresa el nombre de la promoción.'; return; }
-  if (!Number.isFinite(precio) || precio < 0) { salida.textContent = 'Ingresa un precio fijo válido, igual o superior a cero.'; return; }
-  if (desde && hasta && hasta < desde) { salida.textContent = 'La fecha de término no puede ser anterior a la fecha de inicio.'; return; }
-  if (!componentes.length || componentes.some(c => !c.recipe_id || !(c.quantity > 0))) {
-    salida.textContent = 'Agrega al menos un producto y verifica que todos tengan receta y cantidad válida.'; return;
-  }
-  const recetaIds = new Set(recetasParaPromociones.map(r => r.id));
-  if (componentes.some(c => !recetaIds.has(c.recipe_id))) { salida.textContent = 'Hay un producto seleccionado que ya no está activo. Actualiza la lista.'; return; }
-  const payload = {name:nombre,description:document.getElementById('promocionDescripcion').value.trim() || null,
-    sale_price:precio,valid_from:desde,valid_until:hasta,notes:document.getElementById('promocionNotas').value.trim() || null};
-  const boton = document.getElementById('btnGuardarPromocion');
-  boton.disabled = true; salida.textContent = 'Guardando promoción...';
-  let promotionId = id;
-  if (id) {
-    const {error} = await cliente.from('pos_promotions').update(payload).eq('id',id);
-    if (error) { salida.textContent = 'No se pudo actualizar la promoción: ' + error.message; boton.disabled=false; return; }
-    const {error:delError} = await cliente.from('pos_promotion_items').delete().eq('promotion_id',id);
-    if (delError) { salida.textContent = 'Se actualizó la promoción, pero no se pudieron reemplazar sus componentes: ' + delError.message; boton.disabled=false; return; }
-  } else {
-    const {data,error} = await cliente.from('pos_promotions').insert(payload).select('id').single();
-    if (error) { salida.textContent = 'No se pudo crear la promoción: ' + error.message; boton.disabled=false; return; }
-    promotionId = data.id;
-  }
-  const lineas = componentes.map((c,i)=>({promotion_id:promotionId,recipe_id:c.recipe_id,quantity:c.quantity,component_label:c.component_label,sort_order:i,active:true}));
-  const {error:lineError} = await cliente.from('pos_promotion_items').insert(lineas);
-  if (lineError) {
-    salida.textContent = 'La promoción quedó guardada, pero hubo un problema al guardar sus productos: ' + lineError.message + '. Edita la promoción para completar sus componentes.';
-    boton.disabled=false; await cargarPromociones(); return;
-  }
-  salida.textContent = 'Promoción guardada correctamente. No se modificó inventario ni pedidos.';
-  boton.disabled=false;
-  limpiarFormularioPromocion();
-  await cargarPromociones();
+  if(!nombre){salida.textContent='Ingresa el nombre de la promoción.';return;}
+  if(!Number.isFinite(precio)||precio<0){salida.textContent='Ingresa un precio fijo válido.';return;}
+  if(desde&&hasta&&hasta<desde){salida.textContent='La fecha de término no puede ser anterior a la fecha de inicio.';return;}
+  if(!grupos.length||grupos.some(g=>!g.name||!g.options.length||(g.group_type==='selection'&&(!Number.isInteger(g.selection_quantity)||g.selection_quantity<1)))){salida.textContent='Cada grupo debe tener nombre y al menos un producto permitido. Revisa también la cantidad a elegir.';return;}
+  const recipeMap=new Map(recetasParaPromociones.map(r=>[r.id,r]));
+  for(const g of grupos){if(g.options.some(x=>!recipeMap.has(x))){salida.textContent='Una opción dejó de estar activa. Actualiza las recetas y vuelve a seleccionar.';return;}}
+  const payload={name:nombre,description:document.getElementById('promocionDescripcion').value.trim()||null,sale_price:precio,valid_from:desde,valid_until:hasta,notes:document.getElementById('promocionNotas').value.trim()||null};
+  const boton=document.getElementById('btnGuardarPromocion');boton.disabled=true;salida.textContent='Guardando promoción y grupos...';
+  let promotionId=id;
+  if(id){const {error}=await cliente.from('pos_promotions').update(payload).eq('id',id);if(error){salida.textContent='No se pudo actualizar la promoción: '+error.message;boton.disabled=false;return;}}
+  else{const {data,error}=await cliente.from('pos_promotions').insert(payload).select('id').single();if(error){salida.textContent='No se pudo crear la promoción: '+error.message;boton.disabled=false;return;}promotionId=data.id;}
+  // Se reemplaza la configuración de grupos. Los pedidos históricos no se modifican.
+  const {error:delGroups}=await cliente.from('pos_promotion_groups').delete().eq('promotion_id',promotionId);
+  if(delGroups){salida.textContent='La promoción se guardó, pero no se pudieron reemplazar sus grupos: '+delGroups.message;boton.disabled=false;return;}
+  const rows=grupos.map(g=>({promotion_id:promotionId,name:g.name,group_type:g.group_type,selection_quantity:g.group_type==='included'?1:g.selection_quantity,sort_order:g.sort_order,active:true}));
+  const {data:inserted,error:groupError}=await cliente.from('pos_promotion_groups').insert(rows).select('id');
+  if(groupError){salida.textContent='No se pudieron guardar los grupos: '+groupError.message;boton.disabled=false;return;}
+  const options=[];inserted.forEach((row,i)=>grupos[i].options.forEach((recipeId,j)=>options.push({group_id:row.id,recipe_id:recipeId,quantity_per_selection:1,sort_order:j,active:true})));
+  const {error:optError}=await cliente.from('pos_promotion_group_options').insert(options);
+  if(optError){salida.textContent='Los grupos se guardaron, pero falló el guardado de opciones: '+optError.message;boton.disabled=false;return;}
+  // Compatibilidad informativa: componentes antiguos quedan vacíos para esta promoción.
+  await cliente.from('pos_promotion_items').delete().eq('promotion_id',promotionId);
+  salida.textContent='Promoción y grupos guardados correctamente. No se modificó inventario ni pedidos.';
+  boton.disabled=false;limpiarFormularioPromocion();await cargarPromociones();
 }
 
-async function cargarPromociones() {
-  const cont = document.getElementById('listaPromociones');
-  if (!cont) return;
-  cont.textContent = 'Cargando promociones...';
-  const {data,error} = await cliente.from('pos_promotions')
-    .select('id,name,description,sale_price,active,valid_from,valid_until,notes,created_at')
-    .order('created_at',{ascending:false});
-  if (error) { cont.textContent = 'No se pudieron cargar las promociones: ' + error.message; console.error(error); return; }
-  promocionesActuales = data || [];
-  if (!promocionesActuales.length) { cont.innerHTML = '<p>Aún no hay promociones registradas.</p>'; return; }
-  const {data:items,error:itemError} = await cliente.from('pos_promotion_items')
-    .select('id,promotion_id,recipe_id,quantity,component_label,sort_order,active,recipes(name)')
-    .in('promotion_id',promocionesActuales.map(p=>p.id)).order('sort_order');
-  if (itemError) { cont.textContent = 'Se cargaron las promociones, pero no sus productos: ' + itemError.message; return; }
-  cont.innerHTML = promocionesActuales.map(p=>{
-    const comps=(items||[]).filter(x=>x.promotion_id===p.id);
-    const vigencia=[p.valid_from?'Desde '+escapar(p.valid_from):'',p.valid_until?'Hasta '+escapar(p.valid_until):''].filter(Boolean).join(' · ') || 'Sin fechas de vigencia';
-    return `<div class="card" style="margin:12px 0"><div class="grid"><div><h3>${escapar(p.name)}</h3><strong>${formatoMoneda(p.sale_price)}</strong><p>${escapar(p.description||'Sin descripción')}</p><p class="muted">${vigencia} · ${p.active?'Activa':'Inactiva'}</p><p>${comps.length?comps.map(c=>`${Number(c.quantity).toLocaleString('es-CL')} × ${escapar(c.component_label||c.recipes?.name||'Producto')}`).join('<br>'):'Sin productos asociados'}</p></div><div><button type="button" onclick="editarPromocion('${p.id}')">Editar</button><button type="button" class="secundario" onclick="cambiarEstadoPromocion('${p.id}',${!p.active})">${p.active?'Desactivar':'Activar'}</button></div></div></div>`;
+async function cargarPromociones(){
+  const cont=document.getElementById('listaPromociones');if(!cont)return;
+  cont.textContent='Cargando promociones...';
+  const {data,error}=await cliente.from('pos_promotions').select('id,name,description,sale_price,active,valid_from,valid_until,notes,created_at').order('created_at',{ascending:false});
+  if(error){cont.textContent='No se pudieron cargar las promociones: '+error.message;console.error(error);return;}
+  promocionesActuales=data||[];
+  if(!promocionesActuales.length){cont.innerHTML='<p>Aún no hay promociones registradas.</p>';return;}
+  const ids=promocionesActuales.map(p=>p.id);
+  const {data:groups,error:ge}=await cliente.from('pos_promotion_groups').select('id,promotion_id,name,group_type,selection_quantity,sort_order').in('promotion_id',ids).order('sort_order');
+  if(ge){cont.textContent='No se pudieron cargar los grupos: '+ge.message;return;}
+  const gids=(groups||[]).map(g=>g.id);
+  let opts=[];if(gids.length){const {data,error:oe}=await cliente.from('pos_promotion_group_options').select('group_id,recipe_id,recipes(name)').in('group_id',gids).order('sort_order');if(oe){cont.textContent='No se pudieron cargar las opciones: '+oe.message;return;}opts=data||[];}
+  cont.innerHTML=promocionesActuales.map(p=>{
+    const gs=(groups||[]).filter(g=>g.promotion_id===p.id);
+    const vig=[p.valid_from?'Desde '+escapar(p.valid_from):'',p.valid_until?'Hasta '+escapar(p.valid_until):''].filter(Boolean).join(' · ')||'Sin fechas de vigencia';
+    return `<div class="card" style="margin:12px 0"><div class="grid"><div><h3>${escapar(p.name)}</h3><strong>${formatoMoneda(p.sale_price)}</strong><p>${escapar(p.description||'Sin descripción')}</p><p class="muted">${vig} · ${p.active?'Activa':'Inactiva'}</p>${gs.map(g=>{const names=opts.filter(o=>o.group_id===g.id).map(o=>o.recipes?.name||'Producto');return `<p><strong>${escapar(g.name)}</strong> (${g.group_type==='selection'?'Elegir '+g.selection_quantity:'Incluido fijo'}): ${names.map(escapar).join(', ')}</p>`;}).join('')||'<p class="muted">Sin grupos configurados</p>'}</div><div><button type="button" onclick="editarPromocion('${p.id}')">Editar</button><button type="button" class="secundario" onclick="cambiarEstadoPromocion('${p.id}',${!p.active})">${p.active?'Desactivar':'Activar'}</button></div></div></div>`;
   }).join('');
 }
 
-async function editarPromocion(id) {
-  const p = promocionesActuales.find(x=>x.id===id); if (!p) return;
-  const {data,error} = await cliente.from('pos_promotion_items')
-    .select('recipe_id,quantity,component_label,sort_order').eq('promotion_id',id).order('sort_order');
-  if (error) { alert('No se pudieron cargar los componentes: '+error.message); return; }
+async function editarPromocion(id){
+  const p=promocionesActuales.find(x=>x.id===id);if(!p)return;
+  const {data:groups,error}=await cliente.from('pos_promotion_groups').select('id,name,group_type,selection_quantity,sort_order').eq('promotion_id',id).order('sort_order');
+  if(error){alert('No se pudieron cargar los grupos: '+error.message);return;}
+  const gids=(groups||[]).map(g=>g.id);let opts=[];
+  if(gids.length){const {data,error:oe}=await cliente.from('pos_promotion_group_options').select('group_id,recipe_id').in('group_id',gids);if(oe){alert('No se pudieron cargar las opciones: '+oe.message);return;}opts=data||[];}
   document.getElementById('promocionId').value=p.id;
   document.getElementById('promocionNombre').value=p.name||'';
   document.getElementById('promocionDescripcion').value=p.description||'';
@@ -4135,21 +4146,20 @@ async function editarPromocion(id) {
   document.getElementById('promocionDesde').value=p.valid_from||'';
   document.getElementById('promocionHasta').value=p.valid_until||'';
   document.getElementById('promocionNotas').value=p.notes||'';
-  document.getElementById('promocionComponentes').innerHTML='';
-  (data||[]).forEach(c=>agregarComponentePromocion(c.recipe_id,c.quantity,c.component_label||''));
-  if (!data?.length) agregarComponentePromocion();
+  document.getElementById('promocionGrupos').innerHTML='';
+  (groups||[]).forEach(g=>{const selected=opts.filter(o=>o.group_id===g.id).map(o=>o.recipe_id);const first=recetasParaPromociones.find(r=>selected.includes(r.id));agregarGrupoPromocion(g.group_type,g.name,g.selection_quantity,first?.category||'hamburger',selected);});
+  if(!groups?.length)agregarGrupoPromocion();
   document.getElementById('tituloPromocion').textContent='Editar promoción';
   document.getElementById('btnGuardarPromocion').textContent='Guardar cambios';
   document.getElementById('resultadoPromocion').textContent='';
   document.getElementById('panel-promociones').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
-async function cambiarEstadoPromocion(id,active) {
-  const p=promocionesActuales.find(x=>x.id===id); if(!p)return;
+async function cambiarEstadoPromocion(id,active){
+  const p=promocionesActuales.find(x=>x.id===id);if(!p)return;
   if(!confirm(`¿Confirmas ${active?'activar':'desactivar'} la promoción "${p.name}"?`))return;
   const {error}=await cliente.from('pos_promotions').update({active}).eq('id',id);
-  if(error){alert('No se pudo cambiar el estado: '+error.message);return;}
-  await cargarPromociones();
+  if(error){alert('No se pudo cambiar el estado: '+error.message);return;}await cargarPromociones();
 }
 
 // ======================================
