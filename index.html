@@ -1309,25 +1309,33 @@ function renderizarCatalogoCategoriaPOS() {
       <button type="button" onclick="agregarProductoPOS('${r.id}')">+ Agregar</button>
     </article>`).join('') || '<p class="muted">No hay productos en esta categoría.</p>';
 }
+function nuevoIdUnidadPOS() {
+  return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'unidad-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+}
+
+// Cada pulsación agrega una unidad independiente. No se agrupan productos iguales:
+// esto permite personalizar cada hamburguesa o componente por separado.
 function agregarProductoPOS(id) {
   const receta = recetasCatalogoPOS.find(r => r.id === id);
   if (!receta) return;
-  const existente = carritoPOS.find(x => x.recipe_id === id);
-  if (existente) existente.quantity += 1;
-  else carritoPOS.push({ recipe_id:id, name:receta.name, unit_price:Number(receta.sale_price)||0, prep_area:receta.prep_area || 'cocina', quantity:1, notes:'' });
+  carritoPOS.push({
+    unit_id: nuevoIdUnidadPOS(), recipe_id:id, name:receta.name,
+    unit_price:Number(receta.sale_price)||0,
+    prep_area:receta.prep_area || 'cocina', quantity:1, notes:'',
+    removals:[], replacements:[], extras:[]
+  });
   renderizarCarritoPOS();
 }
 
-function cambiarCantidadPOS(id, cambio) {
-  const linea = carritoPOS.find(x => x.recipe_id === id);
+function cambiarCantidadPOS(unitId, cambio) {
+  const linea = carritoPOS.find(x => x.unit_id === unitId);
   if (!linea) return;
-  linea.quantity += cambio;
-  if (linea.quantity <= 0) carritoPOS = carritoPOS.filter(x => x.recipe_id !== id);
+  if (cambio < 0) carritoPOS = carritoPOS.filter(x => x.unit_id !== unitId);
   renderizarCarritoPOS();
 }
 
-function actualizarNotaLineaPOS(id, valor) {
-  const linea = carritoPOS.find(x => x.recipe_id === id);
+function actualizarNotaLineaPOS(unitId, valor) {
+  const linea = carritoPOS.find(x => x.unit_id === unitId);
   if (linea) linea.notes = valor;
 }
 
@@ -1339,18 +1347,18 @@ function renderizarCarritoPOS() {
   const subtitulo = document.getElementById('subtituloPedidoPOS');
   if (!carritoPOS.length) {
     cont.innerHTML = '<p class="muted">Aún no agregas productos.</p>';
-    if (subtitulo) subtitulo.textContent = 'Los productos que selecciones aparecerán aquí.';
+    if (subtitulo) subtitulo.textContent = 'Cada unidad se agrega por separado para permitir personalizaciones individuales.';
   } else {
-    const unidades = carritoPOS.reduce((sum,x) => sum + x.quantity, 0);
+    const unidades = carritoPOS.length;
     if (subtitulo) subtitulo.textContent = unidades + (unidades === 1 ? ' producto seleccionado' : ' productos seleccionados');
-    cont.innerHTML = carritoPOS.map(x => `
-      <div class="linea-carrito">
-        <div><strong>${escapar(x.name)}</strong><br><small>${formatoMoneda(x.unit_price)} c/u · Subtotal: ${formatoMoneda(x.unit_price*x.quantity)}</small>
-        <textarea placeholder="Indicaciones para este producto (opcional)" onchange="actualizarNotaLineaPOS('${x.recipe_id}', this.value)">${escapar(x.notes)}</textarea></div>
-        <div class="controles-cantidad pos-cantidad"><button type="button" class="secundario" onclick="cambiarCantidadPOS('${x.recipe_id}',-1)">−</button><strong>${x.quantity}</strong><button type="button" onclick="cambiarCantidadPOS('${x.recipe_id}',1)">+</button></div>
+    cont.innerHTML = carritoPOS.map((x,i) => `
+      <div class="linea-carrito" data-unit-id="${x.unit_id}">
+        <div><strong>${escapar(x.name)} <span class="muted">· Unidad ${i+1}</span></strong><br><small>${formatoMoneda(x.unit_price)} · Total unidad: ${formatoMoneda(x.unit_price)}</small>
+        <textarea placeholder="Indicaciones para esta unidad (opcional)" onchange="actualizarNotaLineaPOS('${x.unit_id}', this.value)">${escapar(x.notes)}</textarea></div>
+        <div class="controles-cantidad pos-cantidad"><button type="button" class="secundario" aria-label="Quitar unidad" onclick="cambiarCantidadPOS('${x.unit_id}',-1)">Quitar</button></div>
       </div>`).join('');
   }
-  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
+  const total = carritoPOS.reduce((sum,x) => sum + x.unit_price, 0);
   totalEl.textContent = 'Total: ' + formatoMoneda(total);
   boton.disabled = !carritoPOS.length || !mesaSeleccionadaPOS;
 }
@@ -1379,7 +1387,7 @@ function construirComandaPOS(pedidoId, mesa, area, productos, observacionGeneral
     separador + '\n'
   ];
   productos.forEach(p => {
-    lineas.push(textoComandaPOS(p.quantity + ' x ' + p.name) + '\n');
+    lineas.push(textoComandaPOS((p.quantity || 1) + ' x ' + p.name) + '\n');
     if (p.notes) lineas.push('  Indicacion: ' + textoComandaPOS(p.notes) + '\n');
     lineas.push('\n');
   });
@@ -1462,13 +1470,15 @@ async function enviarPedidoPOS() {
     recipe_id: x.recipe_id,
     name: x.name,
     unit_price: x.unit_price,
-    quantity: x.quantity,
+    quantity: 1,
     notes: x.notes || '',
-    prep_area: x.prep_area === 'barra' ? 'barra' : 'cocina'
+    prep_area: x.prep_area === 'barra' ? 'barra' : 'cocina',
+    unit_id: x.unit_id,
+    removals: x.removals || [], replacements: x.replacements || [], extras: x.extras || []
   }));
   const observacionGeneral = document.getElementById('observacionPedidoPOS').value.trim();
   const mesaNombre = mesaSeleccionadaPOS.nombre;
-  const total = productosPedido.reduce((sum,x) => sum + x.unit_price*x.quantity, 0);
+  const total = productosPedido.reduce((sum,x) => sum + x.unit_price, 0);
   const payload = {
     table_name: mesaNombre,
     account_id: mesaSeleccionadaPOS.account_id,
@@ -1490,7 +1500,7 @@ async function enviarPedidoPOS() {
       product_name: x.name,
       quantity: x.quantity,
       unit_price: x.unit_price,
-      line_total: x.unit_price*x.quantity,
+      line_total: x.unit_price,
       notes: x.notes || null
     }));
     const { error: errorLineas } = await cliente.from('pos_order_items').insert(lineas);
