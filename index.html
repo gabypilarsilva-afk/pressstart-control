@@ -3464,7 +3464,7 @@ async function cargarHistorialConteos() {
     const areaNombre = areasInventario.find(a => a.id === x.area_id)?.name || 'Área';
     const tipo = x.count_type === 'initial' ? 'Conteo inicial' : 'Conteo de cierre';
     const estado = x.status === 'reviewed' ? 'Aprobado' : (x.status === 'submitted' ? 'Pendiente de aprobación' : x.status);
-    return `<div class="card"><b>${escapar(areaNombre)} · ${tipo}</b><p>${escapar(new Date(x.counted_at).toLocaleString('es-CL'))}</p><p>Responsable: ${escapar(x.responsible_name)}</p><p class="muted">Estado: ${escapar(estado || '—')}</p><button class="secundario" onclick="window.verDetalleConteo('${x.id}')">Ver conteo</button></div>`;
+    return `<div class="card"><b>${escapar(areaNombre)} · ${tipo}</b><p>${escapar(new Date(x.counted_at).toLocaleString('es-CL'))}</p><p>Responsable: ${escapar(x.responsible_name)}</p><p class="muted">Estado: ${escapar(estado || '—')}</p><button type="button" class="secundario" data-ver-conteo="${escapar(x.id)}">Ver conteo</button></div>`;
   }).join('') : '<p>No hay conteos registrados para los filtros seleccionados.</p>';
 }
 
@@ -3517,8 +3517,20 @@ async function verDetalleConteo(id) {
 }
 
 
-// Acceso global para el botón del historial de conteos.
+// Acceso global y listener delegado para abrir el detalle del conteo.
 window.verDetalleConteo = verDetalleConteo;
+const historialConteosEl = document.getElementById('historialConteos');
+if (historialConteosEl && !historialConteosEl.dataset.listenerDetalleInstalado) {
+  historialConteosEl.dataset.listenerDetalleInstalado = 'true';
+  historialConteosEl.addEventListener('click', (evento) => {
+    const boton = evento.target.closest('[data-ver-conteo]');
+    if (!boton) return;
+    evento.preventDefault();
+    const idConteo = boton.getAttribute('data-ver-conteo');
+    if (!idConteo) return;
+    verDetalleConteo(idConteo);
+  });
+}
 
 // ======================================
 // IMPRESIÓN TÉRMICA CON QZ TRAY
